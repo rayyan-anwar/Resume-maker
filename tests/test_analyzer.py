@@ -6,7 +6,7 @@ def test_skill_extraction_boundaries():
     assert "python" not in extract_skills("pythonic")
 
 def test_score_components_are_distinct_and_sum():
-    resume = ("SUMMARY\\nPython developer. EXPERIENCE\\nBuilt APIs. EDUCATION\\nBSc. SKILLS\\nPython SQL " + "work " * 90 + "a@b.com")
+    resume = ("SUMMARY\nPython developer. EXPERIENCE\nBuilt APIs. EDUCATION\nBSc. SKILLS\nPython SQL " + "work " * 90 + "a@b.com")
     result = analyze(resume, "Python SQL FastAPI engineer")
     assert result["matched_skills"] == ["python", "sql"]
     assert result["missing_skills"] == ["fastapi"]
