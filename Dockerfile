@@ -1,5 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
+RUN mkdir -p /data
+ENV FORMA_CANVA_DB=/data/forma_canva.sqlite3
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend ./backend
