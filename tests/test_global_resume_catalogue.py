@@ -14,8 +14,10 @@ def test_global_resume_market_catalogue_covers_195_country_markets():
     additional_names = json.loads(extra_match.group(1))
     markets = {profile["country"] for profile in base_profiles} | set(additional_names)
 
-    assert len(markets) == 195
-    assert {"India", "United States", "Pakistan", "Palestine", "Vatican City"} <= markets
+    assert len(markets - {"Hong Kong", "Taiwan"}) == 195
+    assert len(markets) == 197
+    assert {"Hong Kong", "Taiwan"} <= markets
+    assert {"India", "United States", "Pakistan", "Palestine", "Vatican City", "Comoros", "Côte d'Ivoire"} <= markets
     assert "region.append(option)" in source
     assert "apply.dataset.paper=c.paper" in source
 
