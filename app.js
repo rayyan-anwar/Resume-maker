@@ -30,3 +30,15 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){button.addEventListener("click",()=>{caption.textContent="Static preview (reduced motion enabled)";frame.classList.remove("is-loading")});}
  window.addEventListener("resize",()=>{if(!frame.classList.contains("is-loading")){canvas.width=0;canvas.height=0}});
 })();
+
+/* Floating notch interactions: expand/collapse, grouped navigation, Escape and outside click */
+(function(){
+ const shell=document.getElementById("notchShell"),handle=document.getElementById("notchHandle"),panel=document.getElementById("notchPanel"),close=document.getElementById("notchClose"),label=document.getElementById("notchLabel"),dock=document.getElementById("notchDock");
+ if(!shell||!handle||!panel||!close||!dock)return;
+ function setOpen(open){shell.classList.toggle("open",open);handle.setAttribute("aria-expanded",String(open));panel.hidden=!open;if(open)close.focus();else handle.focus();}
+ handle.addEventListener("click",()=>setOpen(handle.getAttribute("aria-expanded")!=="true"));
+ close.addEventListener("click",()=>setOpen(false));
+ panel.querySelectorAll("[data-notch-target]").forEach(button=>button.addEventListener("click",()=>{const id=button.dataset.notchTarget,target=document.getElementById(id);if(!target)return;label.textContent=button.querySelector("b")?.textContent||"Quick actions";setOpen(false);target.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});}));
+ document.addEventListener("keydown",event=>{if(event.key==="Escape"&&handle.getAttribute("aria-expanded")==="true")setOpen(false)});
+ document.addEventListener("pointerdown",event=>{if(handle.getAttribute("aria-expanded")==="true"&&!dock.contains(event.target))setOpen(false)});
+})();
