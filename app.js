@@ -154,3 +154,67 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  });
  update();
 })();
+
+
+/* AI chat workspace: OpenAI-compatible endpoint, streaming responses, tab-memory credentials. */
+(function(){
+ const $=id=>document.getElementById(id);
+ const messagesEl=$("chatMessages"),promptEl=$("chatPrompt"),send=$("sendChat"),stop=$("stopChat"),panel=$("chatModelPanel");
+ if(!messagesEl||!promptEl||!send||!panel)return;
+ let model=null,history=[],controller=null,busy=false;
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function format(text){let safe=esc(text);safe=safe.replace(/```([\w-]*)\n?([\s\S]*?)```/g,(_,lang,code)=>'<pre><code>'+code+'</code></pre>');safe=safe.replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>").replace(/`([^\`]+)`/g,"<code>$1</code>");safe=safe.replace(/^### (.*)$/gm,"<h4>$1</h4>").replace(/^## (.*)$/gm,"<h3>$1</h3>").replace(/^# (.*)$/gm,"<h2>$1</h2>").replace(/^\s*[-*] (.*)$/gm,"<li>$1</li>").replace(/(?:<li>.*?<\/li>\n?)+/gs,m=>"<ul>"+m+"</ul>").replace(/\n/g,"<br>");return safe}
+ function scrollBottom(){messagesEl.scrollTop=messagesEl.scrollHeight}
+ function addMessage(role,content){const welcome=messagesEl.querySelector(".chat-welcome");welcome?.remove();const node=document.createElement("article");node.className="chat-message "+(role==="user"?"from-user":"from-ai");const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent=role==="user"?"Y":"✳";const body=document.createElement("div");body.className="message-body";const label=document.createElement("div");label.className="message-label";label.textContent=role==="user"?"You":(model?.name||"AI assistant");const text=document.createElement("div");text.className="message-content";text.innerHTML=format(content);body.append(label,text);node.append(avatar,body);messagesEl.append(node);scrollBottom();return text}
+ function setBusy(v){busy=v;send.disabled=v||!model;stop.hidden=!v;send.textContent=v?"…":"↑"}
+ function newConversation(){history=[];messagesEl.replaceChildren();const w=document.createElement("div");w.className="chat-welcome";w.innerHTML='<div class="chat-welcome-mark">✳</div><h3>What would you like to work on?</h3><p>Ask a question, explore an idea, or get help with your resume and career documents.</p><div class="chat-suggestions"><button type="button" data-chat-prompt="Review my resume and suggest improvements.">Improve my resume</button><button type="button" data-chat-prompt="Help me prepare for a technical interview.">Prepare for an interview</button><button type="button" data-chat-prompt="Write a tailored cover letter for a job application.">Draft a cover letter</button></div>';messagesEl.append(w);$("currentChatHistory").querySelector("span").textContent="New conversation"}
+ function setModelStatus(text){$("chatModelStatus").textContent=text}
+ function connectModel(){const name=$("chatModelName").value.trim(),id=$("chatModelId").value.trim(),endpoint=$("chatModelEndpoint").value.trim(),key=$("chatModelKey").value.trim();if(!name||!id||!endpoint){setModelStatus("Enter model name, model ID and endpoint.");return}try{const u=new URL(endpoint);if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){setModelStatus("Use a valid HTTPS endpoint (localhost is allowed for testing).");return}model={name,id,endpoint,key};$("chatModelLabel").textContent=name+" · "+id;$("chatConnectionLabel").textContent="Connected in this browser tab";setModelStatus("Connected. Credentials are held in memory only.");$("chatModelToggle").textContent="Change model";$("chatModelPanel").hidden=true;send.disabled=false}
+ async function sendMessage(){const content=promptEl.value.trim();if(!content||busy)return;if(!model){panel.hidden=false;setModelStatus("Connect a model before sending messages.");return}promptEl.value="";promptEl.style.height="auto";history.push({role:"user",content});addMessage("user",content);const output=addMessage("assistant","");setBusy(true);controller=new AbortController();let full="";
+ try{
+  const response=await fetch(model.endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(model.key?{Authorization:"Bearer "+model.key}:{})},body:JSON.stringify({model:model.id,messages:history,stream:true}),signal:controller.signal});
+  if(!response.ok){const detail=await response.text();throw Error("HTTP "+response.status+": "+detail.slice(0,350))}
+  const ct=response.headers.get("content-type")||"";
+  if(response.body&&ct.includes("text/event-stream")){const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";for(const line of lines){const s=line.trim();if(!s.startsWith("data:"))continue;const payload=s.slice(5).trim();if(payload==="[DONE]")continue;let packet;try{packet=JSON.parse(payload)}catch(e){continue}const token=packet.choices?.[0]?.delta?.content??packet.choices?.[0]?.message?.content??"";if(typeof token==="string"&&token){full+=token;output.innerHTML=format(full);scrollBottom()}}}}
+  else {const data=await response.json();full=data.choices?.[0]?.message?.content||data.output_text||data.response||data.message||"";if(!full)throw Error("No assistant text found in provider response.");output.innerHTML=format(full)}
+  if(!full)throw Error("The endpoint returned no response text. Check that it supports OpenAI-compatible chat completions.");
+  history.push({role:"assistant",content:full});$("currentChatHistory").querySelector("span").textContent=content.slice(0,34)+(content.length>34?"…":"");
+ }catch(e){if(e.name==="AbortError"){output.innerHTML=format(full||"Generation stopped.");if(full)history.push({role:"assistant",content:full})}else{output.textContent="Could not get a response: "+e.message+" Check the endpoint, API key, CORS policy and provider compatibility.";history.pop()}}
+ finally{controller=null;setBusy(false);promptEl.focus()}
+ }
+ $("openChatModel")?.addEventListener("click",()=>{panel.hidden=false;$("chatModelName").focus()});
+ $("chatModelToggle")?.addEventListener("click",()=>{panel.hidden=!panel.hidden});
+ $("closeChatModel")?.addEventListener("click",()=>panel.hidden=true);
+ $("saveChatModel")?.addEventListener("click",connectModel);
+ send.addEventListener("click",sendMessage);
+ stop.addEventListener("click",()=>controller?.abort());
+ promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,180)+"px"});
+ promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
+ $("newChat")?.addEventListener("click",newConversation);
+ $("currentChatHistory")?.addEventListener("click",()=>{});
+ messagesEl.addEventListener("click",e=>{const b=e.target.closest("[data-chat-prompt]");if(b){promptEl.value=b.dataset.chatPrompt;promptEl.focus();promptEl.dispatchEvent(new Event("input"))}});
+ $("chatSuggestions")?.addEventListener("click",()=>{});
+ document.querySelectorAll("[data-chat-prompt]").forEach(b=>b.addEventListener("click",()=>{promptEl.value=b.dataset.chatPrompt;promptEl.focus();promptEl.dispatchEvent(new Event("input"))}));
+ setBusy(false);
+})();
+
+/* Firebase Authentication: Google and email/password. Configure firebaseConfig below before enabling sign-in. */
+(function(){
+ const config={apiKey:"YOUR_FIREBASE_WEB_API_KEY",authDomain:"YOUR_PROJECT_ID.firebaseapp.com",projectId:"YOUR_PROJECT_ID",appId:"YOUR_FIREBASE_APP_ID"};
+ const $=id=>document.getElementById(id),overlay=$("authOverlay"),open=$("openAuth"),status=$("authStatus"),form=$("emailAuthForm");
+ if(!overlay||!open||!status||!form)return;
+ let auth=null,creating=false,user=null;
+ const configured=config.apiKey!=="YOUR_FIREBASE_WEB_API_KEY"&&config.projectId!=="YOUR_PROJECT_ID"&&config.appId!=="YOUR_FIREBASE_APP_ID";
+ function message(s){status.textContent=s}
+ function show(){overlay.hidden=false;message(configured?"Choose a sign-in method.":"Owner setup required: add Firebase web config in app.js.");}
+ function close(){overlay.hidden=true}
+ open.addEventListener("click",show);$("closeAuth").addEventListener("click",close);
+ overlay.addEventListener("click",e=>{if(e.target===overlay)close()});
+ $("toggleAuthMode").addEventListener("click",()=>{creating=!creating;$("authTitle").textContent=creating?"Create your account":"Welcome back.";$("emailAuthSubmit").textContent=creating?"Create account":"Sign in";$("toggleAuthMode").textContent=creating?"Already have an account? Sign in":"New here? Create an account";$("authPassword").autocomplete=creating?"new-password":"current-password"});
+ function updateUser(u){user=u;open.textContent=u?(u.displayName||u.email||"Account"):"Sign in";$("signOut").hidden=!u;if(u)message("Signed in as "+(u.email||u.displayName||"user"));else if(configured)message("You are signed out.");}
+ if(configured&&window.firebase){try{firebase.initializeApp(config);auth=firebase.auth();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});auth.onAuthStateChanged(updateUser)}catch(e){message("Firebase initialization error: "+e.message)}}else{$("googleSignIn").disabled=true;$("emailAuthSubmit").disabled=true;message("Firebase setup required before sign-in can work.")}
+ $("googleSignIn").addEventListener("click",async()=>{if(!auth){message("Add Firebase configuration first.");return}try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){message(e.message)}});
+ form.addEventListener("submit",async e=>{e.preventDefault();if(!auth){message("Add Firebase configuration first.");return}const email=$("authEmail").value.trim(),password=$("authPassword").value;try{if(creating)await auth.createUserWithEmailAndPassword(email,password);else await auth.signInWithEmailAndPassword(email,password)}catch(err){message(err.message)}});
+ $("signOut").addEventListener("click",async()=>{try{await auth?.signOut();updateUser(null)}catch(e){message(e.message)}});
+ $("chatAccount")?.addEventListener("click",show);
+})();
