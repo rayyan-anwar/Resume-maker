@@ -104,7 +104,6 @@ def _token_for(sid: str) -> dict | None:
     except (InvalidToken, ValueError):
         raise HTTPException(status_code=503, detail="Stored Canva token could not be decrypted. Check the configured encryption key.")
 
-async 
 class CanvaExchangeRequest(BaseModel):
     code: str = Field(min_length=30, max_length=160)
 
@@ -139,7 +138,7 @@ def canva_exchange(request: Request, body: CanvaExchangeRequest):
         raise HTTPException(status_code=400, detail="Canva connection code is invalid or expired. Reconnect your account.")
     return {"api_token": _issue_api_token(row["sid"]), "expires_in": 3600}
 
-def _access_token(sid: str) -> str:
+async def _access_token(sid: str) -> str:
     data = _token_for(sid)
     if not data:
         raise HTTPException(status_code=401, detail="Connect a Canva account first.")
