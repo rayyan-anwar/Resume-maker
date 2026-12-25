@@ -1,9 +1,24 @@
-from fastapi import FastAPI, HTTPException
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import sqlite3
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from backend.app.analyzer import analyze
 
-app = FastAPI(title="Resume Studio API", version="0.1.0",
-              description="Transparent resume-job alignment heuristics; not a hiring prediction.")
+app = FastAPI(title="Resume Studio API", version="0.2.0", description="Resume tools and secure Canva Connect OAuth.")
 
 class AnalysisRequest(BaseModel):
     resume: str = Field(min_length=1, max_length=100000)
@@ -19,3 +34,142 @@ def run_analysis(req: AnalysisRequest):
         return analyze(req.resume, req.job_description)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+# Canva Connect uses OAuth authorization code + PKCE. Tokens are encrypted at rest.
+DB_PATH = Path(os.getenv("FORMA_CANVA_DB", "/data/forma_canva.sqlite3" if Path("/data").exists() else "forma_canva.sqlite3"))
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+def _db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE IF NOT EXISTS canva_pending (state TEXT PRIMARY KEY, sid TEXT NOT NULL, verifier TEXT NOT NULL, expires INTEGER NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS canva_tokens (sid TEXT PRIMARY KEY, token BLOB NOT NULL, updated INTEGER NOT NULL)")
+    return conn
+
+def _config():
+    return {key: os.getenv(key, "").strip() for key in ("CANVA_CLIENT_ID", "CANVA_CLIENT_SECRET", "CANVA_REDIRECT_URI", "CANVA_SESSION_SECRET", "CANVA_TOKEN_ENCRYPTION_KEY")}
+
+def _ready():
+    c = _config()
+    return all(c.values())
+
+def _fernet():
+    try:
+        return Fernet(_config()["CANVA_TOKEN_ENCRYPTION_KEY"].encode())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Canva token encryption is not configured correctly.") from exc
+
+def _sign(value: str) -> str:
+    secret = _config()["CANVA_SESSION_SECRET"].encode()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Canva session secret is not configured.")
+    sig = hmac.new(secret, value.encode(), hashlib.sha256).digest()
+    return value + "." + base64.urlsafe_b64encode(sig).decode().rstrip("=")
+
+def _unsign(value: str | None) -> str | None:
+    if not value or "." not in value:
+        return None
+    raw, supplied = value.rsplit(".", 1)
+    expected = _sign(raw).rsplit(".", 1)[1]
+    return raw if hmac.compare_digest(supplied, expected) else None
+
+def _session(request: Request, response: Response) -> str:
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if not sid:
+        sid = secrets.token_urlsafe(32)
+        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=60*60*24*30, path="/")
+    return sid
+
+def _token_for(sid: str) -> dict | None:
+    with _db() as conn:
+        row = conn.execute("SELECT token FROM canva_tokens WHERE sid=?", (sid,)).fetchone()
+    if not row:
+        return None
+    try:
+        return json.loads(_fernet().decrypt(row["token"]).decode())
+    except (InvalidToken, ValueError):
+        raise HTTPException(status_code=503, detail="Stored Canva token could not be decrypted. Check the configured encryption key.")
+
+async def _access_token(sid: str) -> str:
+    data = _token_for(sid)
+    if not data:
+        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    if data.get("expires_at", 0) < time.time() + 60 and data.get("refresh_token"):
+        cfg = _config()
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post("https://api.canva.com/rest/v1/oauth/token", auth=(cfg["CANVA_CLIENT_ID"], cfg["CANVA_CLIENT_SECRET"]), data={"grant_type":"refresh_token", "refresh_token":data["refresh_token"]})
+        if response.is_error:
+            raise HTTPException(status_code=401, detail="Canva session expired. Reconnect your Canva account.")
+        fresh = response.json()
+        data.update(fresh)
+        data["expires_at"] = time.time() + int(fresh.get("expires_in", 3600))
+        encrypted = _fernet().encrypt(json.dumps(data).encode())
+        with _db() as conn:
+            conn.execute("INSERT OR REPLACE INTO canva_tokens(sid,token,updated) VALUES(?,?,?)", (sid, encrypted, int(time.time())))
+    return data["access_token"]
+
+@app.get("/api/v1/canva/status")
+def canva_status(request: Request, response: Response):
+    cfg = _config()
+    configured = _ready()
+    sid = _session(request, response) if configured else None
+    return {"configured": configured, "connected": bool(sid and _token_for(sid))}
+
+@app.get("/api/v1/canva/authorize")
+def canva_authorize(request: Request, response: Response):
+    if not _ready():
+        raise HTTPException(status_code=503, detail="Canva Developer credentials are not configured.")
+    sid = _session(request, response)
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    with _db() as conn:
+        conn.execute("DELETE FROM canva_pending WHERE expires < ?", (int(time.time()),))
+        conn.execute("INSERT INTO canva_pending(state,sid,verifier,expires) VALUES(?,?,?,?)", (state,sid,verifier,int(time.time())+600))
+    cfg = _config()
+    params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:read design:content:write","code_challenge":challenge,"code_challenge_method":"s256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
+    return RedirectResponse("https://www.canva.com/api/oauth/authorize?"+urlencode(params), status_code=302)
+
+@app.get("/api/v1/canva/callback")
+async def canva_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
+    front = os.getenv("FORMA_FRONTEND_URL", "https://rayyan-anwar.github.io/Resume-maker/")
+    if error:
+        return RedirectResponse(front+"?canva=error")
+    if not code or not state:
+        raise HTTPException(status_code=400, detail="Canva authorization response is incomplete.")
+    with _db() as conn:
+        row = conn.execute("SELECT sid,verifier FROM canva_pending WHERE state=? AND expires>=?", (state,int(time.time()))).fetchone()
+        conn.execute("DELETE FROM canva_pending WHERE state=?", (state,))
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if not row or not sid or not hmac.compare_digest(row["sid"], sid):
+        raise HTTPException(status_code=400, detail="Canva authorization state could not be verified. Please reconnect.")
+    cfg = _config()
+    async with httpx.AsyncClient(timeout=25) as client:
+        token_response = await client.post("https://api.canva.com/rest/v1/oauth/token", auth=(cfg["CANVA_CLIENT_ID"],cfg["CANVA_CLIENT_SECRET"]), data={"grant_type":"authorization_code","code":code,"redirect_uri":cfg["CANVA_REDIRECT_URI"],"code_verifier":row["verifier"]})
+    if token_response.is_error:
+        raise HTTPException(status_code=502, detail="Canva token exchange failed. Check the registered redirect URL and app credentials.")
+    token = token_response.json()
+    token["expires_at"] = time.time()+int(token.get("expires_in",3600))
+    encrypted = _fernet().encrypt(json.dumps(token).encode())
+    with _db() as conn:
+        conn.execute("INSERT OR REPLACE INTO canva_tokens(sid,token,updated) VALUES(?,?,?)", (sid,encrypted,int(time.time())))
+    return RedirectResponse(front+"?canva=connected", status_code=302)
+
+@app.get("/api/v1/canva/designs")
+async def canva_designs(request: Request):
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if not sid:
+        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    token = await _access_token(sid)
+    async with httpx.AsyncClient(timeout=20) as client:
+        result = await client.get("https://api.canva.com/rest/v1/designs", headers={"Authorization":"Bearer "+token})
+    if result.is_error:
+        raise HTTPException(status_code=502, detail="Canva could not return your designs. Check the granted scopes.")
+    return result.json()
+
+@app.post("/api/v1/canva/disconnect")
+def canva_disconnect(request: Request):
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if sid:
+        with _db() as conn:
+            conn.execute("DELETE FROM canva_tokens WHERE sid=?", (sid,))
+    return {"connected": False}
