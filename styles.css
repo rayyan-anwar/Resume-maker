@@ -304,3 +304,30 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 .paper.country-japan{font-family:Arial,sans-serif;background:#fff;border:1px solid #9eaaa3;border-radius:0;padding:28px 32px}.paper.country-japan h1{font-size:25px;color:#283b34;border-bottom:2px solid #354b41;padding-bottom:12px}.paper.country-japan h3{font-size:10px;color:#314f43;background:#edf2ef;padding:7px}
 .paper.country-international{font-family:Arial,sans-serif;background:#fff;border:1px solid #ddd;border-radius:0;padding:40px 44px}.paper.country-international h1{font-size:29px;color:#303b37}.paper.country-international h3{font-size:10px;letter-spacing:.12em;color:#536a60;border-bottom:1px solid #ddd;padding-bottom:6px}
 @media print{.paper.country-japan,.paper.country-eu,.paper.country-eu-photo,.paper.country-gcc,.paper.country-asia,.paper.country-singapore{break-inside:avoid}}
+
+/* Industry-specific resume variants */
+.paper.country-industry-law{border-top:4px double #35443d;font-family:Georgia,serif}.paper.country-industry-law h3{border-bottom:1px solid #9da99f;color:#394e43}
+.paper.country-industry-education{border-left:6px solid #607c91}.paper.country-industry-education h3{color:#45647b}
+.paper.country-industry-hr{border-top:5px solid #8b6b8e}.paper.country-industry-hr h3{color:#795c7c}
+.paper.country-industry-operations{border-left:7px solid #6d7866}.paper.country-industry-operations h3{color:#53624d}
+.paper.country-industry-product{border-top:5px solid #536d83}.paper.country-industry-product h3{color:#536d83}
+.paper.country-industry-cybersecurity{border-top:5px solid #273e4c;background:#fff}.paper.country-industry-cybersecurity h3{color:#294e60}
+.paper.country-industry-data{border-left:7px solid #3c7775}.paper.country-industry-data h3{color:#3c7775}
+.paper.country-industry-science{border-top:5px solid #49755d}.paper.country-industry-science h3{color:#49755d}
+.paper.country-industry-hospitality{border-top:5px solid #b17d52}.paper.country-industry-hospitality h3{color:#98653e}
+.paper.country-industry-construction{border-left:7px solid #9a7446}.paper.country-industry-construction h3{color:#8a673f}
+.paper.country-industry-aviation{border-top:5px solid #345b83}.paper.country-industry-aviation h3{color:#345b83}
+.paper.country-industry-nonprofit{border-left:7px solid #63816a}.paper.country-industry-nonprofit h3{color:#52735a}
+.paper.country-industry-media{border-top:5px solid #a75c52}.paper.country-industry-media h3{color:#a75c52}
+.paper.country-industry-architecture{border-left:7px solid #7d7a70}.paper.country-industry-architecture h3{color:#65635b}
+.paper.country-industry-research{border-top:5px solid #455d78}.paper.country-industry-research h3{color:#455d78}
+.paper.country-industry-student{border-top:5px solid #64806b}.paper.country-industry-student h3{color:#64806b}
+.paper.country-industry-military{border-top:5px solid #59694c}.paper.country-industry-military h3{color:#59694c}
+.paper.country-industry-technology,.paper.country-industry-engineering{border-left:7px solid #477c79}.paper.country-industry-technology h3,.paper.country-industry-engineering h3{color:#477c79}
+.paper.country-industry-finance{border-top:5px double #9a8050}.paper.country-industry-finance h3{color:#806a40}
+.paper.country-industry-consulting{border-top:5px solid #384c60}.paper.country-industry-consulting h3{color:#384c60}
+.paper.country-industry-academic{border-top:5px double #536b5e}.paper.country-industry-academic h3{color:#536b5e}
+.paper.country-industry-government{border-top:5px solid #3b4d64}.paper.country-industry-government h3{color:#3b4d64}
+.paper.country-industry-healthcare{border-left:7px solid #62877f}.paper.country-industry-healthcare h3{color:#62877f}
+.paper.country-industry-creative{border-left:7px solid #a87954}.paper.country-industry-creative h3{color:#a87954}
+.paper.country-industry-sales{border-top:5px solid #9b704e}.paper.country-industry-sales h3{color:#9b704e}
