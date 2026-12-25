@@ -191,7 +191,7 @@ async def canva_callback(request: Request, code: str | None = None, state: str |
     with _db() as conn:
         row = conn.execute("SELECT sid,verifier FROM canva_pending WHERE state=? AND expires>=?", (state,int(time.time()))).fetchone()
         conn.execute("DELETE FROM canva_pending WHERE state=?", (state,))
-    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    sid = _sid_from_request(request)
     if not row or not sid or not hmac.compare_digest(row["sid"], sid):
         raise HTTPException(status_code=400, detail="Canva authorization state could not be verified. Please reconnect.")
     cfg = _config()
@@ -213,7 +213,7 @@ async def canva_callback(request: Request, code: str | None = None, state: str |
 
 @app.get("/api/v1/canva/designs")
 async def canva_designs(request: Request):
-    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    sid = _sid_from_request(request)
     if not sid:
         raise HTTPException(status_code=401, detail="Connect a Canva account first.")
     token = await _access_token(sid)
@@ -225,7 +225,7 @@ async def canva_designs(request: Request):
 
 @app.post("/api/v1/canva/disconnect")
 def canva_disconnect(request: Request):
-    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    sid = _sid_from_request(request)
     if sid:
         with _db() as conn:
             conn.execute("DELETE FROM canva_tokens WHERE sid=?", (sid,))
@@ -233,7 +233,7 @@ def canva_disconnect(request: Request):
 
 @app.post("/api/v1/canva/import-pdf")
 async def canva_import_pdf(request: Request, title: str = "Forma Resume"):
-    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    sid = _sid_from_request(request)
     if not sid:
         raise HTTPException(status_code=401, detail="Connect a Canva account first.")
     pdf = await request.body()
@@ -266,7 +266,7 @@ async def canva_import_pdf(request: Request, title: str = "Forma Resume"):
 
 @app.get("/api/v1/canva/imports/{job_id}")
 async def canva_import_status(job_id: str, request: Request):
-    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    sid = _sid_from_request(request)
     if not sid:
         raise HTTPException(status_code=401, detail="Connect a Canva account first.")
     if not job_id or len(job_id) > 200 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in job_id):
