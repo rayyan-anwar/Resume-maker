@@ -79,3 +79,41 @@ def test_canva_token_is_encrypted_at_rest(canva_env):
         stored = conn.execute("SELECT token FROM canva_tokens WHERE sid=?", (sid,)).fetchone()[0]
     assert b"sensitive-token-value" not in stored
     assert api._token_for(sid) == payload
+
+def test_canva_pdf_import_calls_design_import_api(canva_env, monkeypatch):
+    sid = "test-session-id"
+    canva_env.cookies.set("forma_canva_sid", api._sign(sid))
+    async def fake_access_token(_sid):
+        assert _sid == sid
+        return "fake-access-token"
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+        @property
+        def is_error(self):
+            return False
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, url, headers, content):
+            assert url == "https://api.canva.com/rest/v1/imports"
+            assert headers["Authorization"] == "Bearer fake-access-token"
+            assert headers["Content-Type"] == "application/octet-stream"
+            metadata = json.loads(headers["Import-Metadata"])
+            assert base64.b64decode(metadata["title_base64"]).decode() == "Rayyan Resume"
+            assert metadata["mime_type"] == "application/pdf"
+            assert content.startswith(b"%PDF-")
+            return FakeResponse({"job": {"id": "job-123", "status": "success", "result": {"designs": [{"id": "design-123", "urls": {"edit_url": "https://www.canva.com/design/edit"}}]}}})
+
+    monkeypatch.setattr(api, "_access_token", fake_access_token)
+    monkeypatch.setattr(api.httpx, "AsyncClient", lambda **kwargs: FakeClient())
+    response = canva_env.post("/api/v1/canva/import-pdf?title=Rayyan%20Resume", content=b"%PDF-1.7 test")
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+    assert response.json()["designs"][0]["id"] == "design-123"
