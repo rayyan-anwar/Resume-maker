@@ -268,5 +268,32 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  async function connect(){const data=await canvaStatus();if(!data||!data.configured){if(data&&!data.configured)status.textContent="Owner setup required: configure Canva Client ID, Client Secret, redirect URL and token-encryption key on the backend.";return}window.location.href=apiBase+"/api/v1/canva/authorize"}
  async function loadDesigns(){const data=await canvaStatus();if(!data||!data.connected)return;try{const res=await fetch(apiBase+"/api/v1/canva/designs",{credentials:"include"});if(!res.ok)throw new Error();const payload=await res.json();const designs=payload.items||payload.designs||[];list.replaceChildren();if(!designs.length){list.textContent="No Canva designs found yet. Create a design in Canva, then refresh this list.";return}designs.forEach(item=>{const row=document.createElement("div");row.className="canva-design-item";const name=document.createElement("strong");name.textContent=item.title||"Untitled Canva design";const link=document.createElement("a");link.href=item.urls?.edit_url||item.urls?.view_url||"https://www.canva.com/";link.target="_blank";link.rel="noopener";link.textContent="Open ↗";row.append(name,link);list.append(row)})}catch(e){status.textContent="Could not load Canva designs. Reconnect or check the backend logs."}}
  $("connectCanva").addEventListener("click",connect);$("refreshCanvaDesigns").addEventListener("click",loadDesigns);
+ async function sendResumeToCanva(){
+   const button=$("sendResumeToCanva");
+   if(!apiBase){status.textContent="Configure the Forma API URL before sending a resume to Canva.";return}
+   if(typeof window.html2pdf!=="function"){status.textContent="PDF export library could not load. Check your connection and retry.";return}
+   button.disabled=true;button.textContent="Preparing resume PDF…";
+   try{
+     const name=($("name")?.value||"Forma Resume").trim();
+     const blob=await window.html2pdf().set({margin:[10,10,10,10],filename:(name||"Forma Resume")+".pdf",image:{type:"jpeg",quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"]}}).from(paper).outputPdf("blob");
+     button.textContent="Importing into Canva…";
+     const response=await fetch(apiBase+"/api/v1/canva/import-pdf?title="+encodeURIComponent(name+" Resume"),{method:"POST",credentials:"include",headers:{"Content-Type":"application/pdf"},body:blob});
+     const data=await response.json();if(!response.ok)throw new Error(data.detail||"Canva import failed.");
+     let job=data;
+     for(let attempt=0;job.status==="in_progress"&&attempt<10;attempt++){
+       await new Promise(resolve=>setTimeout(resolve,2000));
+       const poll=await fetch(apiBase+"/api/v1/canva/imports/"+encodeURIComponent(job.job_id),{credentials:"include"});
+       job=await poll.json();if(!poll.ok)throw new Error(job.detail||"Could not check Canva import.");
+     }
+     if(job.status==="failed")throw new Error(job.error?.message||"Canva could not import this PDF.");
+     const design=job.designs?.[0];
+     if(design?.urls?.edit_url){status.textContent="Resume imported into Canva. Open the editable design.";const link=document.createElement("a");link.href=design.urls.edit_url;link.target="_blank";link.rel="noopener";link.textContent="Open imported resume in Canva ↗";link.className="canva-import-result";list.prepend(link);window.open(design.urls.edit_url,"_blank","noopener");}
+     else if(job.status==="in_progress"){status.textContent="Canva is still processing this resume. Refresh your designs in a moment.";}
+     else {status.textContent="Canva import completed, but no edit link was returned. Refresh your designs.";}
+   }catch(error){status.textContent=error.message||"Could not send this resume to Canva."}
+   finally{button.disabled=false;button.textContent="Send this resume to Canva"}
+ }
+ $("sendResumeToCanva").addEventListener("click",sendResumeToCanva);
+
  if(new URLSearchParams(location.search).get("canva")==="connected"){status.textContent="Canva connected successfully.";history.replaceState({},document.title,location.pathname+location.hash);loadDesigns()}else canvaStatus();
 })();
