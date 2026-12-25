@@ -390,3 +390,53 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 @keyframes footer-forma-drift{0%{transform:translateY(-5px) rotate(-8deg)}50%{transform:translateY(4px) rotate(5deg)}100%{transform:translateY(-2px) rotate(-3deg)}}
 @media(max-width:700px){.footer-top{align-items:center}.footer-forma-motion{margin-top:20px}}
 @media(prefers-reduced-motion:reduce){.footer-forma-motion span{animation-duration:9s!important}}
+
+
+/* Page-shaped Forma logo: preserve the original infinity glyph; add only the resume-sheet frame. */
+.site-header .brand-mark{
+  box-sizing:border-box;
+  width:38px;
+  height:44px;
+  flex-basis:38px;
+  border:1.25px solid #c69a75;
+  border-radius:2px;
+  padding:0 0 8px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  position:relative;
+  overflow:visible;
+  font-size:29px;
+  line-height:1;
+  letter-spacing:-.12em;
+  background:linear-gradient(135deg,transparent 0 100%);
+  box-shadow:0 2px 9px #c69a7520;
+}
+.site-header .brand-mark:before{
+  content:"";
+  position:absolute;
+  top:-1px;
+  right:-1px;
+  width:9px;
+  height:9px;
+  background:var(--page,#171b19);
+  border-left:1.25px solid #c69a75;
+  border-bottom:1.25px solid #c69a75;
+  clip-path:polygon(0 0,100% 100%,0 100%);
+  z-index:2;
+}
+.site-header .brand-mark:after{
+  content:"";
+  position:absolute;
+  left:7px;
+  right:7px;
+  bottom:5px;
+  height:1px;
+  background:#c69a75;
+  box-shadow:0 -4px 0 #c69a75,0 -8px 0 #c69a75;
+  opacity:.85;
+}
+.site-header .brand-orbit-word{top:48px;left:19px}
+@media(prefers-reduced-motion:reduce){
+  .site-header .brand-mark{animation:none!important}
+}
