@@ -5,7 +5,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
 (function(){
  const themeButtons=[...document.querySelectorAll("[data-theme]")];
  const applyTheme=(mode)=>{const resolved=mode==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):mode;document.body.dataset.theme=resolved;themeButtons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.theme===mode)));try{localStorage.setItem("resume-studio-theme",mode)}catch(e){}};
- let saved="light";try{saved=localStorage.getItem("resume-studio-theme")||"light"}catch(e){}
+ let saved="dark";try{saved=localStorage.getItem("resume-studio-theme")||"dark"}catch(e){}
  themeButtons.forEach(b=>b.addEventListener("click",()=>applyTheme(b.dataset.theme)));
  applyTheme(saved);
  try{window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{let mode="light";try{mode=localStorage.getItem("resume-studio-theme")||"light"}catch(e){}if(mode==="system")applyTheme("system")})}catch(e){}
