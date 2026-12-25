@@ -129,7 +129,9 @@ def _issue_api_token(sid: str) -> str:
 
 
 @app.post("/api/v1/canva/exchange")
-def canva_exchange(request: Request, body: CanvaExchangeRequest):
+def canva_exchange(request: Request, body: CanvaExchangeRequest, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     code_hash = hashlib.sha256(body.code.encode()).hexdigest()
     with _db() as conn:
         row = conn.execute("SELECT sid FROM canva_exchange WHERE code_hash=? AND expires>=?", (code_hash, int(time.time()))).fetchone()
