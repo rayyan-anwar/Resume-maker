@@ -82,3 +82,20 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   finally{generate.disabled=false}
  });
 })();
+
+
+/* Editorial motion, section reveal, reading progress and mobile navigation */
+(function(){
+ const bar=document.getElementById("scrollProgressBar");
+ const update=()=>{if(!bar)return;const max=document.documentElement.scrollHeight-innerHeight;bar.style.width=(max>0?scrollY/max*100:0)+"%";};
+ addEventListener("scroll",update,{passive:true});addEventListener("resize",update);update();
+ const targets=[...document.querySelectorAll("main section, .intro-ribbon, .hero-copy, .hero-art, .site-footer")];
+ targets.forEach((node,i)=>{if(!node.hasAttribute("data-reveal"))node.setAttribute("data-reveal","");node.style.transitionDelay=(i%3)*90+"ms"});
+ document.documentElement.classList.add("reveal-ready");
+ if("IntersectionObserver"in window){const io=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("is-visible");io.unobserve(entry.target)}}),{threshold:.08,rootMargin:"0px 0px -35px 0px"});targets.forEach(node=>io.observe(node));}else targets.forEach(node=>node.classList.add("is-visible"));
+ const menu=document.getElementById("mobileMenu"),header=document.querySelector(".site-header");
+ menu?.addEventListener("click",()=>{const open=header.classList.toggle("nav-open");menu.setAttribute("aria-expanded",String(open));menu.textContent=open?"×":"☰"});
+ header?.querySelectorAll("nav a").forEach(a=>a.addEventListener("click",()=>{header.classList.remove("nav-open");menu?.setAttribute("aria-expanded","false");if(menu)menu.textContent="☰"}));
+ const navLinks=[...document.querySelectorAll(".site-header nav a")],sections=navLinks.map(a=>document.querySelector(a.getAttribute("href"))).filter(Boolean);
+ if("IntersectionObserver"in window){const active=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){navLinks.forEach(a=>a.classList.toggle("active",a.getAttribute("href")==="#"+e.target.id))}}),{rootMargin:"-35% 0px -55% 0px"});sections.forEach(s=>active.observe(s))}
+})();
