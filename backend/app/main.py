@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -138,7 +139,7 @@ def canva_authorize(request: Request, response: Response):
         conn.execute("DELETE FROM canva_pending WHERE expires < ?", (int(time.time()),))
         conn.execute("INSERT INTO canva_pending(state,sid,verifier,expires) VALUES(?,?,?,?)", (state,sid,verifier,int(time.time())+600))
     cfg = _config()
-    params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:read design:content:write","code_challenge":challenge,"code_challenge_method":"s256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
+    params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:read design:content:write","code_challenge":challenge,"code_challenge_method":"S256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
     redirect = RedirectResponse("https://www.canva.com/api/oauth/authorize?"+urlencode(params), status_code=302)
     if not _unsign(request.cookies.get("forma_canva_sid")):
         redirect.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
@@ -188,3 +189,51 @@ def canva_disconnect(request: Request):
         with _db() as conn:
             conn.execute("DELETE FROM canva_tokens WHERE sid=?", (sid,))
     return {"connected": False}
+
+@app.post("/api/v1/canva/import-pdf")
+async def canva_import_pdf(request: Request, title: str = "Forma Resume"):
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if not sid:
+        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    pdf = await request.body()
+    if len(pdf) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Resume PDF must be 15 MB or smaller.")
+    if not pdf.startswith(b"%PDF-"):
+        raise HTTPException(status_code=415, detail="A valid PDF file is required.")
+    title = (title.strip() or "Forma Resume")[:50]
+    token = await _access_token(sid)
+    metadata = {"title_base64": base64.b64encode(title.encode("utf-8")).decode("ascii"), "mime_type": "application/pdf"}
+    async with httpx.AsyncClient(timeout=30) as client:
+        created = await client.post("https://api.canva.com/rest/v1/imports", headers={"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream", "Import-Metadata": json.dumps(metadata, separators=(",", ":"))}, content=pdf)
+    if created.is_error:
+        raise HTTPException(status_code=502, detail="Canva could not start the PDF import. Confirm design:content:write is enabled.")
+    job = created.json().get("job", {})
+    job_id = job.get("id")
+    if not job_id:
+        raise HTTPException(status_code=502, detail="Canva returned an incomplete import job.")
+    for _ in range(12):
+        if job.get("status") in ("success", "failed"):
+            break
+        await asyncio.sleep(2)
+        async with httpx.AsyncClient(timeout=20) as client:
+            checked = await client.get("https://api.canva.com/rest/v1/imports/" + job_id, headers={"Authorization": "Bearer " + token})
+        if checked.is_error:
+            raise HTTPException(status_code=502, detail="Could not check Canva import progress.")
+        job = checked.json().get("job", {})
+    return {"status": job.get("status", "in_progress"), "job_id": job_id, "designs": (job.get("result") or {}).get("designs", []), "error": job.get("error")}
+
+
+@app.get("/api/v1/canva/imports/{job_id}")
+async def canva_import_status(job_id: str, request: Request):
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if not sid:
+        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    if not job_id or len(job_id) > 200 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in job_id):
+        raise HTTPException(status_code=400, detail="Invalid Canva import job ID.")
+    token = await _access_token(sid)
+    async with httpx.AsyncClient(timeout=20) as client:
+        result = await client.get("https://api.canva.com/rest/v1/imports/" + job_id, headers={"Authorization": "Bearer " + token})
+    if result.is_error:
+        raise HTTPException(status_code=502, detail="Could not check Canva import progress.")
+    job = result.json().get("job", {})
+    return {"status": job.get("status", "in_progress"), "job_id": job_id, "designs": (job.get("result") or {}).get("designs", []), "error": job.get("error")}
