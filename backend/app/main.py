@@ -176,7 +176,7 @@ def canva_authorize(request: Request, response: Response):
         conn.execute("DELETE FROM canva_pending WHERE expires < ?", (int(time.time()),))
         conn.execute("INSERT INTO canva_pending(state,sid,verifier,expires) VALUES(?,?,?,?)", (state,sid,verifier,int(time.time())+600))
     cfg = _config()
-    params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:read design:content:write","code_challenge":challenge,"code_challenge_method":"S256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
+    params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:write","code_challenge":challenge,"code_challenge_method":"S256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
     redirect = RedirectResponse("https://www.canva.com/api/oauth/authorize?"+urlencode(params), status_code=302)
     if not _unsign(request.cookies.get("forma_canva_sid")):
         redirect.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
