@@ -42,3 +42,43 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&handle.getAttribute("aria-expanded")==="true")setOpen(false)});
  document.addEventListener("pointerdown",event=>{if(handle.getAttribute("aria-expanded")==="true"&&!dock.contains(event.target))setOpen(false)});
 })();
+
+
+/* User-supplied model connector: credentials remain in memory for this tab only. */
+(function(){
+ const byId=id=>document.getElementById(id);
+ const connect=byId("connectModel"),generate=byId("generateMedia");
+ if(!connect||!generate)return;
+ let connected=null;
+ const status=byId("modelConnectionStatus"),genStatus=byId("generationStatus"),list=byId("modelList"),output=byId("generatedMedia");
+ connect.addEventListener("click",()=>{
+  const name=byId("modelName").value.trim(),model=byId("modelId").value.trim(),type=byId("modelType").value,endpoint=byId("modelEndpoint").value.trim(),key=byId("modelKey").value.trim();
+  if(!name||!model||!endpoint){status.textContent="Enter a model name, model ID and valid endpoint.";return}
+  try{const u=new URL(endpoint);if(!["https:","http:"].includes(u.protocol))throw new Error();}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
+  connected={name,model,type,endpoint,key};
+  status.textContent="Connected for this browser tab: "+name+" ("+type+")";
+  list.textContent="Active model · "+name+" · "+model;
+  generate.disabled=false;output.replaceChildren();genStatus.textContent="Ready.";
+ });
+ generate.addEventListener("click",async()=>{
+  if(!connected)return;
+  const prompt=byId("generationPrompt").value.trim();if(!prompt){genStatus.textContent="Enter a prompt first.";return}
+  generate.disabled=true;genStatus.textContent="Sending request…";output.replaceChildren();
+  try{
+   const headers={"Content-Type":"application/json"};if(connected.key)headers.Authorization="Bearer "+connected.key;
+   const body=connected.type==="image"?{model:connected.model,prompt,n:1,size:"1024x1024"}:{model:connected.model,prompt};
+   const response=await fetch(connected.endpoint,{method:"POST",headers,body:JSON.stringify(body)});
+   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error("Provider returned a non-JSON response ("+response.status+").")}
+   if(!response.ok)throw new Error(data.error?.message||data.message||("Provider request failed: HTTP "+response.status));
+   const candidate=data.data?.[0]?.url||data.video_url||data.output_url||data.url||data.output?.[0]||data.output;
+   const b64=data.data?.[0]?.b64_json;
+   let url=typeof candidate==="string"?candidate:"";
+   if(b64&&connected.type==="image")url="data:image/png;base64,"+b64;
+   if(!url)throw new Error("Request succeeded, but no media URL was found. Adapt the endpoint response to return url, video_url, output_url, output, or data[0].url.");
+   const media=connected.type==="video"?document.createElement("video"):document.createElement("img");
+   media.controls=connected.type==="video";media.src=url;media.alt=connected.type==="image"?"Generated image":"Generated video";if(connected.type==="video")media.playsInline=true;
+   output.append(media);genStatus.textContent="Generation response received.";
+  }catch(error){genStatus.textContent=error.message+" Check endpoint CORS, model access and provider request format."}
+  finally{generate.disabled=false}
+ });
+})();
