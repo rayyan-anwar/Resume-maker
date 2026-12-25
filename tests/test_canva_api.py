@@ -117,3 +117,27 @@ def test_canva_pdf_import_calls_design_import_api(canva_env, monkeypatch):
     assert response.status_code == 200
     assert response.json()["status"] == "success"
     assert response.json()["designs"][0]["id"] == "design-123"
+
+def test_canva_exchange_code_is_single_use_and_bearer_token_works(canva_env):
+    import hashlib
+    import secrets
+    import time
+
+    sid = "exchange-session"
+    code = secrets.token_urlsafe(36)
+    encrypted = api._fernet().encrypt(json.dumps({"access_token": "test-access"}).encode())
+    with api._db() as conn:
+        conn.execute("INSERT INTO canva_tokens(sid, token, updated) VALUES(?,?,?)", (sid, encrypted, int(time.time())))
+        conn.execute("INSERT INTO canva_exchange(code_hash, sid, expires) VALUES(?,?,?)", (hashlib.sha256(code.encode()).hexdigest(), sid, int(time.time()) + 60))
+
+    response = canva_env.post("/api/v1/canva/exchange", json={"code": code})
+    assert response.status_code == 200
+    token = response.json()["api_token"]
+    assert response.json()["expires_in"] == 3600
+
+    status = canva_env.get("/api/v1/canva/status", headers={"Authorization": "Bearer " + token})
+    assert status.status_code == 200
+    assert status.json() == {"configured": True, "connected": True}
+
+    replay = canva_env.post("/api/v1/canva/exchange", json={"code": code})
+    assert replay.status_code == 400
