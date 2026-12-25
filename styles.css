@@ -331,3 +331,5 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 .paper.country-industry-healthcare{border-left:7px solid #62877f}.paper.country-industry-healthcare h3{color:#62877f}
 .paper.country-industry-creative{border-left:7px solid #a87954}.paper.country-industry-creative h3{color:#a87954}
 .paper.country-industry-sales{border-top:5px solid #9b704e}.paper.country-industry-sales h3{color:#9b704e}
+
+.chat-history-heading{display:flex;align-items:center;justify-content:space-between;padding:22px 18px 8px}.chat-history-heading .chat-history-label{padding:0}.clear-chat-history{background:transparent;color:var(--muted);border:1px solid #d8ddd8;padding:4px 9px;border-radius:3px;font-size:11px}.clear-chat-history:hover{color:var(--ink);border-color:var(--accent)}.model-form-grid small{display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:5px}
