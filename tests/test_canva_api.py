@@ -40,7 +40,7 @@ def test_canva_authorize_uses_pkce_s256_and_persists_state(canva_env):
     assert query["code_challenge_method"] == ["S256"]
     assert query["response_type"] == ["code"]
     assert query["client_id"] == ["test-client"]
-    assert query["scope"] == ["design:meta:read design:content:read design:content:write"]
+    assert query["scope"] == ["design:meta:read design:content:write"]
     assert response.headers.get("set-cookie")
     assert "Secure" in response.headers["set-cookie"]
     assert "HttpOnly" in response.headers["set-cookie"]
