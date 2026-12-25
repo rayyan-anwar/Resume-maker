@@ -68,7 +68,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
    const headers={"Content-Type":"application/json"};if(connected.key)headers.Authorization="Bearer "+connected.key;
    const requestTemplate=byId("modelRequestTemplate").value.trim();
    let body;
-   if(requestTemplate){try{body=JSON.parse(requestTemplate.replace(/\{\{model\}\}/g,JSON.stringify(connected.model)).replace(/\{\{prompt\}\}/g,JSON.stringify(prompt)))}catch(e){throw new Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders.")}}
+   if(requestTemplate){try{body=JSON.parse(requestTemplate);const applyPlaceholders=value=>{if(Array.isArray(value))return value.map(applyPlaceholders);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,applyPlaceholders(v)]));if(value==="{{model}}")return connected.model;if(value==="{{prompt}}")return prompt;if(typeof value==="string")return value.replaceAll("{{model}}",connected.model).replaceAll("{{prompt}}",prompt);return value};body=applyPlaceholders(body)}catch(e){throw new Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders as JSON string values.")}}
    else body=connected.type==="image"?{model:connected.model,prompt,n:1,size:"1024x1024"}:{model:connected.model,prompt};
    const response=await fetch(connected.endpoint,{method:"POST",headers,body:JSON.stringify(body)});
    const raw=await response.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error("Provider returned a non-JSON response ("+response.status+").")}
