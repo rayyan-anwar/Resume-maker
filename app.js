@@ -10,8 +10,8 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  applyTheme(saved);
  try{window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{let mode="light";try{mode=localStorage.getItem("resume-studio-theme")||"light"}catch(e){}if(mode==="system")applyTheme("system")})}catch(e){}
  const choices=[...document.querySelectorAll("[data-template-choice]")];
- function chooseTemplate(name){const select=el("template");if(select){select.value=name;select.dispatchEvent(new Event("change",{bubbles:true}))}choices.forEach(b=>{if(b.classList.contains("template-tile"))b.classList.toggle("selected",b.dataset.templateChoice===name)});const preview=el("preview");if(preview)preview.scrollIntoView({behavior:"smooth",block:"nearest"})}
- choices.forEach(b=>b.addEventListener("click",()=>chooseTemplate(b.dataset.templateChoice)));
+ function syncGalleryPreview(){const source=el("preview"),host=el("galleryPreviewCanvas"),label=el("galleryPreviewName");if(!source||!host)return;const clone=source.cloneNode(true);clone.removeAttribute("id");clone.classList.add("gallery-preview-paper");host.replaceChildren(clone);if(label)label.textContent=el("template")?.selectedOptions?.[0]?.textContent||"Selected template"}function chooseTemplate(name){const select=el("template");if(select){select.value=name;select.dispatchEvent(new Event("change",{bubbles:true}))}choices.forEach(b=>{if(b.classList.contains("template-tile"))b.classList.toggle("selected",b.dataset.templateChoice===name)});syncGalleryPreview()}
+ choices.forEach(b=>b.addEventListener("click",()=>chooseTemplate(b.dataset.templateChoice)));document.querySelectorAll("#form input,#form textarea").forEach(input=>input.addEventListener("input",syncGalleryPreview));el("template")?.addEventListener("change",syncGalleryPreview);syncGalleryPreview();
  const track=el("templateCarousel");
  el("prevTemplate")?.addEventListener("click",()=>track?.scrollBy({left:-340,behavior:"smooth"}));
  el("nextTemplate")?.addEventListener("click",()=>track?.scrollBy({left:340,behavior:"smooth"}));
@@ -49,19 +49,19 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  const byId=id=>document.getElementById(id);
  const connect=byId("connectModel"),generate=byId("generateMedia");
  if(!connect||!generate)return;
- let connected=null;
+ let connected=null,connectedByType={image:null,video:null};
  const status=byId("modelConnectionStatus"),genStatus=byId("generationStatus"),list=byId("modelList"),output=byId("generatedMedia");
  connect.addEventListener("click",()=>{
   const name=byId("modelName").value.trim(),model=byId("modelId").value.trim(),type=byId("modelType").value,endpoint=byId("modelEndpoint").value.trim(),key=byId("modelKey").value.trim();
   if(!name||!model||!endpoint){status.textContent="Enter a model name, model ID and valid endpoint.";return}
   try{const u=new URL(endpoint);if(!["https:","http:"].includes(u.protocol))throw new Error();}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
-  connected={name,model,type,endpoint,key};
-  status.textContent="Connected for this browser tab: "+name+" ("+type+")";
-  list.textContent="Active model · "+name+" · "+model;
-  generate.disabled=false;output.replaceChildren();genStatus.textContent="Ready.";
+  connected={name,model,type,endpoint,key};connectedByType[type]=connected;
+  status.textContent=(type==="image"?"Image":"Video")+" model connected in this tab: "+name;
+  list.textContent=["image","video"].map(kind=>connectedByType[kind]?(kind.toUpperCase()+" · "+connectedByType[kind].name+" · "+connectedByType[kind].model):kind.toUpperCase()+" · Not connected").join("  |  ");
+  generate.disabled=false;output.replaceChildren();genStatus.textContent=type.toUpperCase()+" model ready. Switch type to configure the other model independently.";
  });
  generate.addEventListener("click",async()=>{
-  if(!connected)return;
+  connected=connectedByType[byId("modelType").value];if(!connected){genStatus.textContent="Connect a separate "+byId("modelType").value+" model first.";return}
   const prompt=byId("generationPrompt").value.trim();if(!prompt){genStatus.textContent="Enter a prompt first.";return}
   generate.disabled=true;genStatus.textContent="Sending request…";output.replaceChildren();
   try{
