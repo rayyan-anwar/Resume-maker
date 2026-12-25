@@ -356,3 +356,30 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 @keyframes forma-infinity-float{0%,100%{transform:translateY(-1px) scale(1) rotate(0deg)}50%{transform:translateY(-3px) scale(1.08) rotate(-4deg)}}
 @keyframes forma-infinity-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(198,154,117,0))}50%{filter:drop-shadow(0 0 7px rgba(198,154,117,.55))}}
 @media(prefers-reduced-motion:reduce){.brand-mark{animation:none!important;will-change:auto}}
+
+
+/* FORMA wordmark orbit: the brand name circles the infinity symbol */
+.site-header .brand-mark{position:relative;isolation:isolate;z-index:0}
+.site-header .brand-mark::after{
+  content:"FORMA";
+  position:absolute;
+  left:50%;top:50%;
+  width:34px;height:12px;
+  display:grid;place-items:center;
+  color:#e4bd98;
+  font:800 7px/1 Inter,ui-sans-serif,system-ui,sans-serif;
+  letter-spacing:.2em;
+  text-shadow:0 0 10px #d5a77b99;
+  pointer-events:none;
+  transform-origin:center;
+  animation:forma-wordmark-orbit 7s linear infinite;
+  z-index:2;
+}
+@keyframes forma-wordmark-orbit{
+  from{transform:translate(-50%,-50%) rotate(0deg) translateX(27px) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(360deg) translateX(27px) rotate(-360deg)}
+}
+.site-header .brand:hover .brand-mark::after{animation-duration:2.8s}
+@media(prefers-reduced-motion:reduce){
+  .site-header .brand-mark::after{animation:none;transform:translate(-50%,-50%) translateX(27px)}
+}
