@@ -14,8 +14,10 @@ Browser-first resume and professional document workspace consolidating the capab
 - Browser print-to-PDF export (choose Save as PDF).
 - Editable cover letter, formal application, notice, resignation and experience-letter drafts.
 - ATS-style skill coverage, missing-keyword review and explainable score components.
-- Chat workspace with OpenAI-compatible streaming, user-supplied model endpoints and local-only conversation history.
-- BYO image/video endpoint connector with custom JSON request templates and configurable response URL paths; provider-specific asynchronous workflows still need adapters.
+- Separate AI workspaces: Chat model, Image model and Video model are configured independently; image and video can each have a different provider endpoint/model. Chat supports OpenAI-compatible streaming.
+- Bring your own provider API access: users supply API credentials from their own AI-provider accounts. Forma does not bundle an AI subscription. Credentials remain in tab memory; model credentials are not stored or shared between the Chat, Image and Video connectors.
+- Template gallery includes a live resume preview that updates as the user edits resume details and switches templates.
+- BYO image/video endpoint connectors with separate image and video connection state, custom JSON request templates and configurable response URL paths; provider-specific asynchronous workflows still need adapters.
 - Google and email/password authentication UI, ready for owner-supplied Firebase Web App configuration.
 - PWA manifest, SVG app icon and service worker.
 - FastAPI endpoint: POST /api/v1/analyze.
@@ -55,4 +57,5 @@ These are public browser configuration values. Never put a service-account JSON 
 ## AI provider compatibility and privacy
 - Chat uses an OpenAI-compatible chat-completions request and optional SSE streaming. Other provider schemas require an adapter.
 - Image/video generation supports a default JSON request or a custom JSON template with {{model}} and {{prompt}} placeholders, plus a response URL path such as data[0].url. Async job polling and provider-specific SDK flows still require an adapter.
-- AI keys stay in tab memory and are sent directly to the endpoint. Chat history is saved in local browser storage on that device only; it is not account-synced or encrypted by Forma. Use Clear in the chat sidebar to delete it.
+- AI keys stay in tab memory and are sent directly to the configured provider endpoint. Chat history is saved in local browser storage on that device only; it is not account-synced or encrypted by Forma. Use Clear in the chat sidebar to delete it.
+- BYO API keys are not the same as signing in with a consumer ChatGPT/Gemini account. Users need provider API access and must follow the provider's billing, rate-limit and terms. Direct browser calls require provider CORS support. OAuth-based provider account linking and secure cross-device credential storage require a backend and are not provided by this static GitHub Pages app.
