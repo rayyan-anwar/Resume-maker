@@ -88,7 +88,7 @@ def _unsign(value: str | None) -> str | None:
     return raw if hmac.compare_digest(supplied, expected) else None
 
 def _session(request: Request, response: Response) -> str:
-    sid = _sid_from_request(request)
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
     if not sid:
         sid = secrets.token_urlsafe(32)
         response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="lax", max_age=60*60*24*30, path="/")
