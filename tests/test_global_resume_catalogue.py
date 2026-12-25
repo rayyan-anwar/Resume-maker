@@ -24,3 +24,31 @@ def test_unverified_country_guidance_uses_employer_instructions():
     source = (Path(__file__).resolve().parents[1] / "app.js").read_text(encoding="utf-8")
     assert "There is no single mandatory national CV format." in source
     assert "a photo is not universally required" in source
+
+def test_chat_history_is_local_and_clearable():
+    source = (Path(__file__).resolve().parents[1] / "app.js").read_text(encoding="utf-8")
+    markup = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
+    assert 'const HISTORY_KEY="forma-chat-history-v1"' in source
+    assert "persistConversations()" in source
+    assert 'id="clearChatHistory"' in markup
+    assert "local browser storage" in markup
+
+
+def test_firebase_config_is_external_and_has_no_admin_secret():
+    root = Path(__file__).resolve().parents[1]
+    config = (root / "firebase-config.js").read_text(encoding="utf-8")
+    markup = (root / "index.html").read_text(encoding="utf-8")
+    assert "window.FORMA_FIREBASE_CONFIG" in config
+    assert "firebase-config.js" in markup
+    assert "YOUR_FIREBASE_WEB_API_KEY" in config
+    assert "serviceAccount" not in config
+
+
+def test_custom_media_provider_request_and_response_adapters_are_configurable():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "app.js").read_text(encoding="utf-8")
+    markup = (root / "index.html").read_text(encoding="utf-8")
+    assert 'id="modelRequestTemplate"' in markup
+    assert 'id="modelResponsePath"' in markup
+    assert 'applyPlaceholders(body)' in source
+    assert 'responsePath.replace(/\\[(\\d+)\\]/g,".$1")' in source
