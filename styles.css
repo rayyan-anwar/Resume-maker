@@ -384,4 +384,7 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 @keyframes forma-letter-m{0%{transform:translate(38px,0) rotate(-14deg)}35%{transform:translate(-16px,-22px) rotate(17deg)}70%{transform:translate(-29px,17px) rotate(-10deg)}100%{transform:translate(13px,25px) rotate(19deg)}}
 @keyframes forma-letter-a{0%{transform:translate(-31px,11px) rotate(16deg)}35%{transform:translate(9px,-25px) rotate(-18deg)}70%{transform:translate(32px,19px) rotate(12deg)}100%{transform:translate(-5px,-5px) rotate(-14deg)}}
 .site-header .brand:hover .brand-orbit-word i{animation-duration:4s}
-@media(prefers-reduced-motion:reduce){.site-header .brand-orbit-word i{animation:none!important;transform:none!important;opacity:0}}
+/* The wordmark animation is intentional branding motion; keep letters visible even when OS reduced-motion is enabled. */
+@media(prefers-reduced-motion:reduce){
+  .site-header .brand-orbit-word i{opacity:1!important;animation-duration:12s!important}
+}
