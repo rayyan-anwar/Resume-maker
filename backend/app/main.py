@@ -51,6 +51,7 @@ def _db():
     try:
         conn.execute("CREATE TABLE IF NOT EXISTS canva_pending (state TEXT PRIMARY KEY, sid TEXT NOT NULL, verifier TEXT NOT NULL, expires INTEGER NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS canva_tokens (sid TEXT PRIMARY KEY, token BLOB NOT NULL, updated INTEGER NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS canva_exchange (code_hash TEXT PRIMARY KEY, sid TEXT NOT NULL, expires INTEGER NOT NULL)")
         yield conn
         conn.commit()
     except Exception:
@@ -87,10 +88,10 @@ def _unsign(value: str | None) -> str | None:
     return raw if hmac.compare_digest(supplied, expected) else None
 
 def _session(request: Request, response: Response) -> str:
-    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    sid = _sid_from_request(request)
     if not sid:
         sid = secrets.token_urlsafe(32)
-        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
+        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="lax", max_age=60*60*24*30, path="/")
     return sid
 
 def _token_for(sid: str) -> dict | None:
@@ -103,7 +104,42 @@ def _token_for(sid: str) -> dict | None:
     except (InvalidToken, ValueError):
         raise HTTPException(status_code=503, detail="Stored Canva token could not be decrypted. Check the configured encryption key.")
 
-async def _access_token(sid: str) -> str:
+async 
+class CanvaExchangeRequest(BaseModel):
+    code: str = Field(min_length=30, max_length=160)
+
+
+def _sid_from_request(request: Request) -> str | None:
+    authorization = request.headers.get("authorization", "")
+    if authorization.lower().startswith("bearer "):
+        payload = _unsign(authorization[7:].strip())
+        if payload:
+            try:
+                decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+                data = json.loads(decoded)
+                if int(data.get("expires_at", 0)) >= int(time.time()) and data.get("sid"):
+                    return str(data["sid"])
+            except (ValueError, TypeError, json.JSONDecodeError):
+                pass
+    return _unsign(request.cookies.get("forma_canva_sid"))
+
+
+def _issue_api_token(sid: str) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps({"sid": sid, "expires_at": int(time.time()) + 3600}, separators=(",", ":")).encode()).decode().rstrip("=")
+    return _sign(payload)
+
+
+@app.post("/api/v1/canva/exchange")
+def canva_exchange(request: Request, body: CanvaExchangeRequest):
+    code_hash = hashlib.sha256(body.code.encode()).hexdigest()
+    with _db() as conn:
+        row = conn.execute("SELECT sid FROM canva_exchange WHERE code_hash=? AND expires>=?", (code_hash, int(time.time()))).fetchone()
+        conn.execute("DELETE FROM canva_exchange WHERE code_hash=?", (code_hash,))
+    if not row:
+        raise HTTPException(status_code=400, detail="Canva connection code is invalid or expired. Reconnect your account.")
+    return {"api_token": _issue_api_token(row["sid"]), "expires_in": 3600}
+
+def _access_token(sid: str) -> str:
     data = _token_for(sid)
     if not data:
         raise HTTPException(status_code=401, detail="Connect a Canva account first.")
@@ -125,8 +161,8 @@ async def _access_token(sid: str) -> str:
 def canva_status(request: Request, response: Response):
     cfg = _config()
     configured = _ready()
-    sid = _session(request, response) if configured else None
-    return {"configured": configured, "connected": bool(sid and _token_for(sid))}
+    sid = _sid_from_request(request)
+    return {"configured": configured, "connected": bool(configured and sid and _token_for(sid))}
 
 @app.get("/api/v1/canva/authorize")
 def canva_authorize(request: Request, response: Response):
@@ -168,7 +204,12 @@ async def canva_callback(request: Request, code: str | None = None, state: str |
     encrypted = _fernet().encrypt(json.dumps(token).encode())
     with _db() as conn:
         conn.execute("INSERT OR REPLACE INTO canva_tokens(sid,token,updated) VALUES(?,?,?)", (sid,encrypted,int(time.time())))
-    return RedirectResponse(front+"?canva=connected", status_code=302)
+    exchange_code = secrets.token_urlsafe(36)
+    code_hash = hashlib.sha256(exchange_code.encode()).hexdigest()
+    with _db() as conn:
+        conn.execute("DELETE FROM canva_exchange WHERE expires < ?", (int(time.time()),))
+        conn.execute("INSERT INTO canva_exchange(code_hash,sid,expires) VALUES(?,?,?)", (code_hash,sid,int(time.time())+90))
+    return RedirectResponse(front+"?canva=connected&canva_code="+exchange_code, status_code=302)
 
 @app.get("/api/v1/canva/designs")
 async def canva_designs(request: Request):
