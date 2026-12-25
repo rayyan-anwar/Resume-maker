@@ -255,7 +255,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  const hint=$("editorHint");let editing=false;
  function setEditing(on){editing=on;editableIds.forEach(id=>{const node=$(id);if(node){node.contentEditable=String(on);node.classList.toggle("direct-editable",on)}});$("toggleDirectEdit").textContent=on?"Finish editing ✓":"Edit text on page";if(hint)hint.textContent=on?"Click any name, heading detail or section text on the resume to edit it. Changes sync back to the form.":"Select “Edit text on page” to edit the resume directly. Your form fields remain in sync."}
  $("toggleDirectEdit").addEventListener("click",()=>setEditing(!editing));
- paper.addEventListener("input",e=>{const id=e.target.id,source=sourceIds[id];if(source&&$(source))$(source).value=e.target.innerText});
+ paper.addEventListener("input",e=>{const id=e.target.id,source=sourceIds[id];if(source&&$(source)){$(source).value=e.target.innerText;$(source).dispatchEvent(new Event("input",{bubbles:true}))}});
  $("editorFont").addEventListener("change",e=>paper.style.fontFamily=e.target.value);
  $("editorAccent").addEventListener("input",e=>{paper.style.setProperty("--resume-accent",e.target.value);paper.style.setProperty("--resume-accent-soft",e.target.value+"22")});
  $("editorScale").addEventListener("change",e=>{paper.classList.remove("editor-compact","editor-balanced","editor-spacious");paper.classList.add("editor-"+e.target.value)});
