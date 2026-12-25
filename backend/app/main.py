@@ -14,11 +14,14 @@ from urllib.parse import urlencode
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from backend.app.analyzer import analyze
 
 app = FastAPI(title="Resume Studio API", version="0.2.0", description="Resume tools and secure Canva Connect OAuth.")
+_allowed_origins = [x.strip() for x in os.getenv("FORMA_ALLOWED_ORIGINS", "https://rayyan-anwar.github.io").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_allowed_origins, allow_credentials=True, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 
 class AnalysisRequest(BaseModel):
     resume: str = Field(min_length=1, max_length=100000)
@@ -127,7 +130,10 @@ def canva_authorize(request: Request, response: Response):
         conn.execute("INSERT INTO canva_pending(state,sid,verifier,expires) VALUES(?,?,?,?)", (state,sid,verifier,int(time.time())+600))
     cfg = _config()
     params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:read design:content:write","code_challenge":challenge,"code_challenge_method":"s256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
-    return RedirectResponse("https://www.canva.com/api/oauth/authorize?"+urlencode(params), status_code=302)
+    redirect = RedirectResponse("https://www.canva.com/api/oauth/authorize?"+urlencode(params), status_code=302)
+    if not _unsign(request.cookies.get("forma_canva_sid")):
+        redirect.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=60*60*24*30, path="/")
+    return redirect
 
 @app.get("/api/v1/canva/callback")
 async def canva_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
