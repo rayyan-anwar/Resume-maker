@@ -66,11 +66,17 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   generate.disabled=true;genStatus.textContent="Sending request…";output.replaceChildren();
   try{
    const headers={"Content-Type":"application/json"};if(connected.key)headers.Authorization="Bearer "+connected.key;
-   const body=connected.type==="image"?{model:connected.model,prompt,n:1,size:"1024x1024"}:{model:connected.model,prompt};
+   const requestTemplate=byId("modelRequestTemplate").value.trim();
+   let body;
+   if(requestTemplate){try{body=JSON.parse(requestTemplate.replace(/\{\{model\}\}/g,JSON.stringify(connected.model)).replace(/\{\{prompt\}\}/g,JSON.stringify(prompt)))}catch(e){throw new Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders.")}}
+   else body=connected.type==="image"?{model:connected.model,prompt,n:1,size:"1024x1024"}:{model:connected.model,prompt};
    const response=await fetch(connected.endpoint,{method:"POST",headers,body:JSON.stringify(body)});
    const raw=await response.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error("Provider returned a non-JSON response ("+response.status+").")}
    if(!response.ok)throw new Error(data.error?.message||data.message||("Provider request failed: HTTP "+response.status));
-   const candidate=data.data?.[0]?.url||data.video_url||data.output_url||data.url||data.output?.[0]||data.output;
+   const responsePath=byId("modelResponsePath").value.trim();
+   let candidate;
+   if(responsePath){candidate=responsePath.replace(/\[(\d+)\]/g,".$1").split(".").reduce((value,key)=>value?.[key],data)}
+   else candidate=data.data?.[0]?.url||data.video_url||data.output_url||data.url||data.output?.[0]||data.output;
    const b64=data.data?.[0]?.b64_json;
    let url=typeof candidate==="string"?candidate:"";
    if(b64&&connected.type==="image")url="data:image/png;base64,"+b64;
@@ -176,14 +182,17 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  const messagesEl=$("chatMessages"),promptEl=$("chatPrompt"),send=$("sendChat"),stop=$("stopChat"),panel=$("chatModelPanel");
  if(!messagesEl||!promptEl||!send||!panel)return;
  let model=null,history=[],controller=null,busy=false,conversations=[],activeConversationId=null;
+ const HISTORY_KEY="forma-chat-history-v1";
+ try{const saved=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");if(Array.isArray(saved))conversations=saved.filter(c=>c&&typeof c.id==="string"&&typeof c.title==="string"&&Array.isArray(c.messages)).slice(-40)}catch(e){conversations=[]}
+ function persistConversations(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(conversations.slice(-40)))}catch(e){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(conversations.slice(-10)))}catch(ignore){}}}
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  function format(text){let safe=esc(text);safe=safe.replace(/```([\w-]*)\n?([\s\S]*?)```/g,(_,lang,code)=>'<pre><code>'+code+'</code></pre>');safe=safe.replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>").replace(/`([^\`]+)`/g,"<code>$1</code>");safe=safe.replace(/^### (.*)$/gm,"<h4>$1</h4>").replace(/^## (.*)$/gm,"<h3>$1</h3>").replace(/^# (.*)$/gm,"<h2>$1</h2>").replace(/^\s*[-*] (.*)$/gm,"<li>$1</li>").replace(/(?:<li>.*?<\/li>\n?)+/gs,m=>"<ul>"+m+"</ul>").replace(/\n/g,"<br>");return safe}
  function scrollBottom(){messagesEl.scrollTop=messagesEl.scrollHeight}
  function addMessage(role,content){const welcome=messagesEl.querySelector(".chat-welcome");welcome?.remove();const node=document.createElement("article");node.className="chat-message "+(role==="user"?"from-user":"from-ai");const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent=role==="user"?"Y":"✳";const body=document.createElement("div");body.className="message-body";const label=document.createElement("div");label.className="message-label";label.textContent=role==="user"?"You":(model?.name||"AI assistant");const text=document.createElement("div");text.className="message-content";text.innerHTML=format(content);body.append(label,text);node.append(avatar,body);messagesEl.append(node);scrollBottom();return text}
  function setBusy(v){busy=v;send.disabled=v||!model;stop.hidden=!v;send.textContent=v?"…":"↑"}
  function renderHistoryList(){const list=$("chatHistoryList");if(!list)return;list.replaceChildren();[...conversations].reverse().forEach(c=>{const b=document.createElement("button");b.type="button";b.className="history-item"+(c.id===activeConversationId?" active":"");b.textContent="✧ "+c.title;b.addEventListener("click",()=>loadConversation(c.id));list.append(b)})}
- function saveActiveConversation(){if(!activeConversationId||!history.length)return;const first=history.find(m=>m.role==="user")?.content||"New conversation";const item=conversations.find(c=>c.id===activeConversationId);if(item){item.messages=history.map(m=>({...m}));item.title=first.slice(0,30)+(first.length>30?"…":"")}else conversations.push({id:activeConversationId,title:first.slice(0,30),messages:history.map(m=>({...m}))});renderHistoryList()}
- function loadConversation(id){const c=conversations.find(x=>x.id===id);if(!c)return;activeConversationId=id;history=c.messages.map(m=>({...m}));messagesEl.replaceChildren();history.forEach(m=>addMessage(m.role,m.content));renderHistoryList()}
+ function saveActiveConversation(){if(!activeConversationId||!history.length)return;const first=history.find(m=>m.role==="user")?.content||"New conversation";const item=conversations.find(c=>c.id===activeConversationId);if(item){item.messages=history.map(m=>({...m}));item.title=first.slice(0,30)+(first.length>30?"…":"")}else conversations.push({id:activeConversationId,title:first.slice(0,30),messages:history.map(m=>({...m}))});conversations=conversations.slice(-40);persistConversations();renderHistoryList()}
+ function loadConversation(id){saveActiveConversation();const c=conversations.find(x=>x.id===id);if(!c)return;activeConversationId=id;history=c.messages.map(m=>({...m}));messagesEl.replaceChildren();history.forEach(m=>addMessage(m.role,m.content));renderHistoryList()}
  function newConversation(){saveActiveConversation();history=[];activeConversationId=null;messagesEl.replaceChildren();const w=document.createElement("div");w.className="chat-welcome";w.innerHTML='<div class="chat-welcome-mark">✳</div><h3>What would you like to work on?</h3><p>Ask a question, explore an idea, or get help with your resume and career documents.</p><div class="chat-suggestions"><button type="button" data-chat-prompt="Review my resume and suggest improvements.">Improve my resume</button><button type="button" data-chat-prompt="Help me prepare for a technical interview.">Prepare for an interview</button><button type="button" data-chat-prompt="Write a tailored cover letter for a job application.">Draft a cover letter</button></div>';messagesEl.append(w);renderHistoryList()}
  function setModelStatus(text){$("chatModelStatus").textContent=text}
  function connectModel(){const name=$("chatModelName").value.trim(),id=$("chatModelId").value.trim(),endpoint=$("chatModelEndpoint").value.trim(),key=$("chatModelKey").value.trim();if(!name||!id||!endpoint){setModelStatus("Enter model name, model ID and endpoint.");return}try{const u=new URL(endpoint);if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){setModelStatus("Use a valid HTTPS endpoint (localhost is allowed for testing).");return}model={name,id,endpoint,key};$("chatModelLabel").textContent=name+" · "+id;$("chatConnectionLabel").textContent="Connected in this browser tab";setModelStatus("Connected. Credentials are held in memory only.");$("chatModelToggle").textContent="Change model";$("chatModelPanel").hidden=true;send.disabled=false}
@@ -208,6 +217,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,180)+"px"});
  promptEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
  $("newChat")?.addEventListener("click",newConversation);
+ $("clearChatHistory")?.addEventListener("click",()=>{if(!confirm("Delete all locally saved chat conversations from this browser?"))return;conversations=[];history=[];activeConversationId=null;persistConversations();messagesEl.replaceChildren();newConversation()});
  renderHistoryList();
  messagesEl.addEventListener("click",e=>{const b=e.target.closest("[data-chat-prompt]");if(b){promptEl.value=b.dataset.chatPrompt;promptEl.focus();promptEl.dispatchEvent(new Event("input"))}});
  $("chatSuggestions")?.addEventListener("click",()=>{});
@@ -217,7 +227,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
 
 /* Firebase Authentication: Google and email/password. Configure firebaseConfig below before enabling sign-in. */
 (function(){
- const config={apiKey:"YOUR_FIREBASE_WEB_API_KEY",authDomain:"YOUR_PROJECT_ID.firebaseapp.com",projectId:"YOUR_PROJECT_ID",appId:"YOUR_FIREBASE_APP_ID"};
+ const config=window.FORMA_FIREBASE_CONFIG||{apiKey:"YOUR_FIREBASE_WEB_API_KEY",authDomain:"YOUR_PROJECT_ID.firebaseapp.com",projectId:"YOUR_PROJECT_ID",appId:"YOUR_FIREBASE_APP_ID"};
  const $=id=>document.getElementById(id),overlay=$("authOverlay"),open=$("openAuth"),status=$("authStatus"),form=$("emailAuthForm");
  if(!overlay||!open||!status||!form)return;
  let auth=null,creating=false,user=null;
