@@ -80,7 +80,7 @@ def _session(request: Request, response: Response) -> str:
     sid = _unsign(request.cookies.get("forma_canva_sid"))
     if not sid:
         sid = secrets.token_urlsafe(32)
-        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=60*60*24*30, path="/")
+        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
     return sid
 
 def _token_for(sid: str) -> dict | None:
