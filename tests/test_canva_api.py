@@ -61,7 +61,7 @@ def test_canva_pdf_import_requires_a_valid_pdf_and_session(canva_env):
     assert no_session.status_code == 401
 
     sid = "test-session-id"
-    canva_env.cookies.set("forma_canva_sid", api._sign(sid), domain="testserver.local", path="/")
+    canva_env.cookies.set("forma_canva_sid", api._sign(sid))
     invalid = canva_env.post("/api/v1/canva/import-pdf", content=b"not a pdf")
     assert invalid.status_code == 415
 
