@@ -141,7 +141,7 @@ def canva_authorize(request: Request, response: Response):
     params = {"client_id":cfg["CANVA_CLIENT_ID"],"response_type":"code","scope":"design:meta:read design:content:read design:content:write","code_challenge":challenge,"code_challenge_method":"s256","state":state,"redirect_uri":cfg["CANVA_REDIRECT_URI"]}
     redirect = RedirectResponse("https://www.canva.com/api/oauth/authorize?"+urlencode(params), status_code=302)
     if not _unsign(request.cookies.get("forma_canva_sid")):
-        redirect.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=60*60*24*30, path="/")
+        redirect.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
     return redirect
 
 @app.get("/api/v1/canva/callback")
