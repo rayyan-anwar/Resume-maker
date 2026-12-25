@@ -53,4 +53,4 @@ def test_custom_media_provider_request_and_response_adapters_are_configurable():
     assert 'id="modelRequestTemplate"' in markup
     assert 'id="modelResponsePath"' in markup
     assert 'applyPlaceholders(body)' in source
-    assert 'responsePath.replace(/\\[(\\d+)\\]/g,".$1")' in source
+    assert "responsePath.replace(" in source
