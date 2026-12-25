@@ -257,7 +257,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  $("toggleDirectEdit").addEventListener("click",()=>setEditing(!editing));
  paper.addEventListener("input",e=>{const id=e.target.id,source=sourceIds[id];if(source&&$(source)){$(source).value=e.target.innerText;$(source).dispatchEvent(new Event("input",{bubbles:true}))}});
  $("editorFont").addEventListener("change",e=>paper.style.fontFamily=e.target.value);
- $("editorAccent").addEventListener("input",e=>{paper.style.setProperty("--resume-accent",e.target.value);paper.style.setProperty("--resume-accent-soft",e.target.value+"22")});
+ $("editorAccent").addEventListener("input",e=>{paper.style.setProperty("--resume-accent",e.target.value);paper.style.setProperty("--resume-accent-soft",e.target.value+"22");paper.querySelectorAll("h1,h2,h3").forEach(node=>node.style.color=e.target.value);paper.querySelectorAll("hr").forEach(node=>node.style.borderColor=e.target.value)});
  $("editorScale").addEventListener("change",e=>{paper.classList.remove("editor-compact","editor-balanced","editor-spacious");paper.classList.add("editor-"+e.target.value)});
  function sectionPairs(){const out=[];const heads=[...paper.querySelectorAll("h3")];heads.forEach(head=>{const body=head.nextElementSibling;if(body&&body.tagName==="P")out.push({head,body})});return out}
  function move(delta){const pairs=sectionPairs(),index=Number($("editorSection").value),target=index+delta;if(target<0||target>=pairs.length)return;const a=pairs[index],b=pairs[target];if(delta<0){paper.insertBefore(a.head,b.head);paper.insertBefore(a.body,b.head)}else{paper.insertBefore(b.head,a.head);paper.insertBefore(b.body,a.head)}$("editorSection").value=String(target)}
