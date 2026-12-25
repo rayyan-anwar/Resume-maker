@@ -8,12 +8,18 @@ Browser-first resume and professional document workspace consolidating the capab
 - Industry and career-stage recommendations can be combined with a country selection; no employer-specific template is claimed to be official unless the employer supplies it.
 
 ## Features
-- Live resume builder with Classic, Modern and Compact layouts.
+- Live resume builder with original Forma Editorial, Column, Signal and Executive designs, plus classic, modern, compact and market/sector-specific layouts.
+- Country-market targeting for 195 sovereign-state markets plus separate Hong Kong and Taiwan selections; industry, target role and company context can refine the recommendation.
+- Country presets select a regional layout family and paper size. Local legal and hiring customs are not assumed where they are not verified; users are directed to follow employer instructions.
 - Browser print-to-PDF export (choose Save as PDF).
 - Editable cover letter, formal application, notice, resignation and experience-letter drafts.
 - ATS-style skill coverage, missing-keyword review and explainable score components.
+- Chat workspace with OpenAI-compatible streaming, user-supplied model endpoints and local-only conversation history.
+- BYO image/video endpoint connector with custom JSON request templates and configurable response URL paths; provider-specific asynchronous workflows still need adapters.
+- Google and email/password authentication UI, ready for owner-supplied Firebase Web App configuration.
+- PWA manifest, SVG app icon and service worker.
 - FastAPI endpoint: POST /api/v1/analyze.
-- Local-first frontend; resume text is not uploaded by the static website.
+- Static frontend does not upload resume text to Forma by default. User-configured AI endpoints receive the data and prompts sent to them.
 
 ## Run the frontend
 Open index.html, or run python -m http.server 8000 and visit http://localhost:8000.
