@@ -349,3 +349,10 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 /* Forma infinity brand mark */
 .brand-mark{display:inline-flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:36px;font-weight:400;line-height:.8;letter-spacing:-.12em;width:42px;height:36px;color:var(--accent);transform:translateY(-1px)}
 .site-header .brand{gap:10px}
+
+/* Subtle animated infinity identity */
+.brand-mark{transform-origin:50% 50%;animation:forma-infinity-float 3.8s ease-in-out infinite,forma-infinity-glow 3.8s ease-in-out infinite;will-change:transform,filter}
+.site-header .brand:hover .brand-mark{animation-duration:1.35s}
+@keyframes forma-infinity-float{0%,100%{transform:translateY(-1px) scale(1) rotate(0deg)}50%{transform:translateY(-3px) scale(1.08) rotate(-4deg)}}
+@keyframes forma-infinity-glow{0%,100%{filter:drop-shadow(0 0 0 rgba(198,154,117,0))}50%{filter:drop-shadow(0 0 7px rgba(198,154,117,.55))}}
+@media(prefers-reduced-motion:reduce){.brand-mark{animation:none!important;will-change:auto}}
