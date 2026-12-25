@@ -31,7 +31,7 @@ def test_chat_history_is_local_and_clearable():
     assert 'const HISTORY_KEY="forma-chat-history-v1"' in source
     assert "persistConversations()" in source
     assert 'id="clearChatHistory"' in markup
-    assert "local browser storage" in markup
+    assert "stored only in this browser on this device" in markup
 
 
 def test_firebase_config_is_external_and_has_no_admin_secret():
