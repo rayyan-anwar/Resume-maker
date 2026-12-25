@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 import time
 from pathlib import Path
+from contextlib import contextmanager
 from urllib.parse import urlencode
 
 import httpx
@@ -42,12 +43,20 @@ def run_analysis(req: AnalysisRequest):
 DB_PATH = Path(os.getenv("FORMA_CANVA_DB", "/data/forma_canva.sqlite3" if Path("/data").exists() else "forma_canva.sqlite3"))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+@contextmanager
 def _db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    conn.execute("CREATE TABLE IF NOT EXISTS canva_pending (state TEXT PRIMARY KEY, sid TEXT NOT NULL, verifier TEXT NOT NULL, expires INTEGER NOT NULL)")
-    conn.execute("CREATE TABLE IF NOT EXISTS canva_tokens (sid TEXT PRIMARY KEY, token BLOB NOT NULL, updated INTEGER NOT NULL)")
-    return conn
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS canva_pending (state TEXT PRIMARY KEY, sid TEXT NOT NULL, verifier TEXT NOT NULL, expires INTEGER NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS canva_tokens (sid TEXT PRIMARY KEY, token BLOB NOT NULL, updated INTEGER NOT NULL)")
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 def _config():
     return {key: os.getenv(key, "").strip() for key in ("CANVA_CLIENT_ID", "CANVA_CLIENT_SECRET", "CANVA_REDIRECT_URI", "CANVA_SESSION_SECRET", "CANVA_TOKEN_ENCRYPTION_KEY")}
