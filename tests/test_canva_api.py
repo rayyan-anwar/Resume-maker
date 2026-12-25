@@ -82,7 +82,7 @@ def test_canva_token_is_encrypted_at_rest(canva_env):
 
 def test_canva_pdf_import_calls_design_import_api(canva_env, monkeypatch):
     sid = "test-session-id"
-    canva_env.cookies.set("forma_canva_sid", api._sign(sid))
+    headers = {"Authorization": "Bearer " + api._issue_api_token(sid)}
     async def fake_access_token(_sid):
         assert _sid == sid
         return "fake-access-token"
@@ -113,7 +113,7 @@ def test_canva_pdf_import_calls_design_import_api(canva_env, monkeypatch):
 
     monkeypatch.setattr(api, "_access_token", fake_access_token)
     monkeypatch.setattr(api.httpx, "AsyncClient", lambda **kwargs: FakeClient())
-    response = canva_env.post("/api/v1/canva/import-pdf?title=Rayyan%20Resume", content=b"%PDF-1.7 test")
+    response = canva_env.post("/api/v1/canva/import-pdf?title=Rayyan%20Resume", headers=headers, content=b"%PDF-1.7 test")
     assert response.status_code == 200
     assert response.json()["status"] == "success"
     assert response.json()["designs"][0]["id"] == "design-123"
