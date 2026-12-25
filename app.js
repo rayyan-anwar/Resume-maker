@@ -245,3 +245,28 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  $("signOut").addEventListener("click",async()=>{try{await auth?.signOut();updateUser(null)}catch(e){message(e.message)}});
  $("chatAccount")?.addEventListener("click",show);
 })();
+
+
+/* Forma native live design editor + Canva account connection */
+(function(){
+ const $=id=>document.getElementById(id),paper=$("preview");if(!paper)return;
+ const editableIds=["vname","vrole","vcontact","vsummary","vexperience","veducation","vskills","vprojects"];
+ const sourceIds={vname:"name",vrole:"role",vcontact:"contact",vsummary:"summary",vexperience:"experience",veducation:"education",vskills:"skills",vprojects:"projects"};
+ const hint=$("editorHint");let editing=false;
+ function setEditing(on){editing=on;editableIds.forEach(id=>{const node=$(id);if(node){node.contentEditable=String(on);node.classList.toggle("direct-editable",on)}});$("toggleDirectEdit").textContent=on?"Finish editing ✓":"Edit text on page";if(hint)hint.textContent=on?"Click any name, heading detail or section text on the resume to edit it. Changes sync back to the form.":"Select “Edit text on page” to edit the resume directly. Your form fields remain in sync."}
+ $("toggleDirectEdit").addEventListener("click",()=>setEditing(!editing));
+ paper.addEventListener("input",e=>{const id=e.target.id,source=sourceIds[id];if(source&&$(source))$(source).value=e.target.innerText});
+ $("editorFont").addEventListener("change",e=>paper.style.fontFamily=e.target.value);
+ $("editorAccent").addEventListener("input",e=>{paper.style.setProperty("--resume-accent",e.target.value);paper.style.setProperty("--resume-accent-soft",e.target.value+"22")});
+ $("editorScale").addEventListener("change",e=>{paper.classList.remove("editor-compact","editor-balanced","editor-spacious");paper.classList.add("editor-"+e.target.value)});
+ function sectionPairs(){const out=[];const heads=[...paper.querySelectorAll("h3")];heads.forEach(head=>{const body=head.nextElementSibling;if(body&&body.tagName==="P")out.push({head,body})});return out}
+ function move(delta){const pairs=sectionPairs(),index=Number($("editorSection").value),target=index+delta;if(target<0||target>=pairs.length)return;const a=pairs[index],b=pairs[target];if(delta<0){paper.insertBefore(a.head,b.head);paper.insertBefore(a.body,b.head)}else{paper.insertBefore(b.head,a.head);paper.insertBefore(b.body,a.head)}$("editorSection").value=String(target)}
+ $("moveSectionUp").addEventListener("click",()=>move(-1));$("moveSectionDown").addEventListener("click",()=>move(1));
+ $("resetEditorStyle").addEventListener("click",()=>{paper.style.fontFamily="";paper.style.removeProperty("--resume-accent");paper.style.removeProperty("--resume-accent-soft");paper.classList.remove("editor-compact","editor-spacious");paper.classList.add("editor-balanced");$("editorFont").value="Arial, sans-serif";$("editorAccent").value="#8b6c51";$("editorScale").value="balanced";setEditing(false)});
+ const apiBase=(window.FORMA_CONFIG&&window.FORMA_CONFIG.apiBase||"").replace(/\/$/,"");const status=$("canvaStatus"),list=$("canvaDesignList");
+ async function canvaStatus(){if(!apiBase){status.textContent="Backend not configured. Set FORMA_CONFIG.apiBase in app-config.js after deploying the API.";return null}try{const res=await fetch(apiBase+"/api/v1/canva/status",{credentials:"include"});if(!res.ok)throw new Error("Backend returned "+res.status);const data=await res.json();status.textContent=data.connected?"Canva account connected. Your designs are available below.":data.configured?"Canva is ready. Connect your account to continue.":"Canva Developer credentials are not configured on the backend.";return data}catch(err){status.textContent="Cannot reach the Forma backend. Check API URL, HTTPS and CORS settings.";return null}}
+ async function connect(){const data=await canvaStatus();if(!data||!data.configured){if(data&&!data.configured)status.textContent="Owner setup required: configure Canva Client ID, Client Secret, redirect URL and token-encryption key on the backend.";return}window.location.href=apiBase+"/api/v1/canva/authorize"}
+ async function loadDesigns(){const data=await canvaStatus();if(!data||!data.connected)return;try{const res=await fetch(apiBase+"/api/v1/canva/designs",{credentials:"include"});if(!res.ok)throw new Error();const payload=await res.json();const designs=payload.items||payload.designs||[];list.replaceChildren();if(!designs.length){list.textContent="No Canva designs found yet. Create a design in Canva, then refresh this list.";return}designs.forEach(item=>{const row=document.createElement("div");row.className="canva-design-item";const name=document.createElement("strong");name.textContent=item.title||"Untitled Canva design";const link=document.createElement("a");link.href=item.urls?.edit_url||item.urls?.view_url||"https://www.canva.com/";link.target="_blank";link.rel="noopener";link.textContent="Open ↗";row.append(name,link);list.append(row)})}catch(e){status.textContent="Could not load Canva designs. Reconnect or check the backend logs."}}
+ $("connectCanva").addEventListener("click",connect);$("refreshCanvaDesigns").addEventListener("click",loadDesigns);
+ if(new URLSearchParams(location.search).get("canva")==="connected"){status.textContent="Canva connected successfully.";history.replaceState({},document.title,location.pathname+location.hash);loadDesigns()}else canvaStatus();
+})();
