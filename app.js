@@ -17,3 +17,16 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  el("nextTemplate")?.addEventListener("click",()=>track?.scrollBy({left:340,behavior:"smooth"}));
  track?.addEventListener("keydown",e=>{if(e.key==="ArrowRight")track.scrollBy({left:320,behavior:"smooth"});if(e.key==="ArrowLeft")track.scrollBy({left:-320,behavior:"smooth"})});
 })();
+
+/* Accessible canvas pixel-wave image-generation loader preview */
+(function(){
+ const frame=document.getElementById("imageLoaderFrame"),canvas=document.getElementById("imageGenerationCanvas"),button=document.getElementById("previewImageLoader"),caption=document.getElementById("imageLoaderCaption");
+ if(!frame||!canvas||!button||!caption)return;
+ const ctx=canvas.getContext("2d");let raf=0,start=0,observer=null;
+ function paint(now){const rect=frame.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}ctx.clearRect(0,0,w,h);const cell=Math.max(5,Math.round(9*dpr)),gap=Math.max(2,Math.round(2*dpr)),cols=Math.ceil(w/(cell+gap)),rows=Math.ceil(h/(cell+gap)),progress=Math.min(1,(now-start)/2600),front=progress*(cols+rows*.45);for(let y=0;y<rows;y++){for(let x=0;x<cols;x++){const wave=x+y*.45,dist=Math.abs(wave-front);if(wave<=front+2){const alpha=Math.max(.05,Math.min(.58,1-dist/7))*(.55+Math.sin((x+y)*.6)*.18);ctx.fillStyle="rgba(210,166,126,"+alpha+")";ctx.fillRect(x*(cell+gap),y*(cell+gap),cell,cell);}}}if(progress<1){raf=requestAnimationFrame(paint)}else{frame.classList.remove("is-loading");caption.textContent="Preview complete";button.disabled=false;button.textContent="Preview again";}};
+ function run(){cancelAnimationFrame(raf);start=performance.now();frame.classList.add("is-loading");caption.textContent="Generating image…";button.disabled=true;button.textContent="Animating…";raf=requestAnimationFrame(paint);}
+ button.addEventListener("click",run);
+ if("IntersectionObserver"in window){observer=new IntersectionObserver(entries=>{if(!entries[0].isIntersecting)cancelAnimationFrame(raf)},{threshold:.05});observer.observe(frame);}
+ if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){button.addEventListener("click",()=>{caption.textContent="Static preview (reduced motion enabled)";frame.classList.remove("is-loading")});}
+ window.addEventListener("resize",()=>{if(!frame.classList.contains("is-loading")){canvas.width=0;canvas.height=0}});
+})();
