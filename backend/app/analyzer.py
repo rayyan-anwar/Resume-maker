@@ -8,7 +8,7 @@ SECTIONS = ["summary","objective","experience","education","skills","projects","
 
 def extract_skills(text: str) -> list[str]:
     text = text.lower()
-    return sorted(s for s in SKILLS if re.search(r"(?<![\\w+#])" + re.escape(s) + r"(?![\\w+#])", text))
+    return sorted(s for s in SKILLS if re.search(r"(?<![\w+#])" + re.escape(s) + r"(?![\w+#])", text))
 
 def _similarity(resume: str, job: str) -> float:
     try:
@@ -26,13 +26,13 @@ def analyze(resume: str, job_description: str) -> dict:
     resume_skills, job_skills = set(extract_skills(resume)), set(extract_skills(job_description))
     matched, missing = sorted(resume_skills & job_skills), sorted(job_skills - resume_skills)
     coverage = len(matched) / len(job_skills) if job_skills else 0.0
-    detected = [s for s in SECTIONS if re.search(r"(?im)^\\s*" + re.escape(s) + r"\\s*[:\\-]?", resume)]
+    detected = [s for s in SECTIONS if re.search(r"(?im)^\s*" + re.escape(s) + r"\s*[:\-]?", resume)]
     words = len(resume.split())
     similarity = _similarity(resume, job_description)
     warnings = []
     if words < 80:
         warnings.append("Resume text is short; add relevant, evidence-backed detail.")
-    if not re.search(r"@|\\+?\\d[\\d\\s().-]{7,}", resume):
+    if not re.search(r"@|\+?\d[\d\s().-]{7,}", resume):
         warnings.append("Contact information may be incomplete.")
     # Corrects the former ATS formula that counted skill coverage twice.
     components = {"skill_coverage": round(coverage * 65, 2),
