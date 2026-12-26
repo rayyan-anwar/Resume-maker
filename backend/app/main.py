@@ -232,7 +232,7 @@ def canva_authorize(request: Request, response: Response):
 
 @app.get("/api/v1/canva/callback")
 async def canva_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
-    front = os.getenv("FORMA_FRONTEND_URL", "https://rayyan-anwar.github.io/Resume-maker/")
+    front = os.getenv("FORMA_FRONTEND_URL", "https://rayyan-anwar.github.io/Resume-maker/admin-canva.html")
     if error:
         return RedirectResponse(front+"?canva=error")
     if not code or not state:
