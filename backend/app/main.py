@@ -91,7 +91,7 @@ def _session(request: Request, response: Response) -> str:
     sid = _unsign(request.cookies.get("forma_canva_sid"))
     if not sid:
         sid = secrets.token_urlsafe(32)
-        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="lax", max_age=60*60*24*30, path="/")
+        response.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
     return sid
 
 def _token_for(sid: str) -> dict | None:
@@ -106,6 +106,52 @@ def _token_for(sid: str) -> dict | None:
 
 class CanvaExchangeRequest(BaseModel):
     code: str = Field(min_length=30, max_length=160)
+class CanvaAdminLogin(BaseModel):
+    key: str = Field(min_length=1, max_length=512)
+
+def _admin_sid(request: Request) -> str | None:
+    expiry = _unsign(request.cookies.get("forma_canva_admin"))
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    try:
+        if expiry and int(expiry) >= int(time.time()) and sid:
+            return sid
+    except (TypeError, ValueError):
+        pass
+    return None
+
+def _require_admin(request: Request) -> str:
+    sid = _admin_sid(request)
+    if not sid:
+        raise HTTPException(status_code=401, detail="Owner-only Canva console. Sign in with the Forma admin key.")
+    return sid
+
+@app.post("/api/v1/admin/session")
+def admin_session(request: Request, body: CanvaAdminLogin, response: Response):
+    configured_key = os.getenv("FORMA_CANVA_ADMIN_KEY", "")
+    if not configured_key:
+        raise HTTPException(status_code=503, detail="Set FORMA_CANVA_ADMIN_KEY in the backend secret manager first.")
+    if not hmac.compare_digest(body.key, configured_key):
+        raise HTTPException(status_code=401, detail="Invalid Forma admin key.")
+    if not _config()["CANVA_SESSION_SECRET"]:
+        raise HTTPException(status_code=503, detail="Canva session signing secret is not configured.")
+    sid = _session(request, response)
+    response.set_cookie("forma_canva_admin", _sign(str(int(time.time()) + 43200)), httponly=True, secure=True, samesite="none", max_age=43200, path="/")
+    response.headers["Cache-Control"] = "no-store"
+    return {"authenticated": True, "expires_in": 43200}
+
+@app.get("/api/v1/admin/status")
+def admin_status(request: Request):
+    return {"authenticated": bool(_admin_sid(request))}
+
+@app.post("/api/v1/admin/logout")
+def admin_logout(request: Request, response: Response):
+    sid = _admin_sid(request)
+    if sid:
+        with _db() as conn:
+            conn.execute("DELETE FROM canva_tokens WHERE sid=?", (sid,))
+    response.delete_cookie("forma_canva_admin", path="/", secure=True, httponly=True, samesite="none")
+    response.delete_cookie("forma_canva_sid", path="/", secure=True, httponly=True, samesite="none")
+    return {"authenticated": False}
 
 
 def _sid_from_request(request: Request) -> str | None:
@@ -130,6 +176,7 @@ def _issue_api_token(sid: str) -> str:
 
 @app.post("/api/v1/canva/exchange")
 def canva_exchange(request: Request, body: CanvaExchangeRequest, response: Response):
+    _require_admin(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     code_hash = hashlib.sha256(body.code.encode()).hexdigest()
@@ -167,6 +214,7 @@ def canva_status(request: Request, response: Response):
 
 @app.get("/api/v1/canva/authorize")
 def canva_authorize(request: Request, response: Response):
+    _require_admin(request)
     if not _ready():
         raise HTTPException(status_code=503, detail="Canva Developer credentials are not configured.")
     sid = _session(request, response)
@@ -192,8 +240,8 @@ async def canva_callback(request: Request, code: str | None = None, state: str |
     with _db() as conn:
         row = conn.execute("SELECT sid,verifier FROM canva_pending WHERE state=? AND expires>=?", (state,int(time.time()))).fetchone()
         conn.execute("DELETE FROM canva_pending WHERE state=?", (state,))
-    sid = _sid_from_request(request)
-    if not row or not sid or not hmac.compare_digest(row["sid"], sid):
+    sid = _require_admin(request)
+    if not row or not hmac.compare_digest(row["sid"], sid):
         raise HTTPException(status_code=400, detail="Canva authorization state could not be verified. Please reconnect.")
     cfg = _config()
     async with httpx.AsyncClient(timeout=25) as client:
@@ -214,9 +262,7 @@ async def canva_callback(request: Request, code: str | None = None, state: str |
 
 @app.get("/api/v1/canva/designs")
 async def canva_designs(request: Request):
-    sid = _sid_from_request(request)
-    if not sid:
-        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    sid = _require_admin(request)
     token = await _access_token(sid)
     async with httpx.AsyncClient(timeout=20) as client:
         result = await client.get("https://api.canva.com/rest/v1/designs", headers={"Authorization":"Bearer "+token})
@@ -226,7 +272,7 @@ async def canva_designs(request: Request):
 
 @app.post("/api/v1/canva/disconnect")
 def canva_disconnect(request: Request):
-    sid = _sid_from_request(request)
+    sid = _require_admin(request)
     if sid:
         with _db() as conn:
             conn.execute("DELETE FROM canva_tokens WHERE sid=?", (sid,))
@@ -234,9 +280,7 @@ def canva_disconnect(request: Request):
 
 @app.post("/api/v1/canva/import-pdf")
 async def canva_import_pdf(request: Request, title: str = "Forma Resume"):
-    sid = _sid_from_request(request)
-    if not sid:
-        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    sid = _require_admin(request)
     pdf = await request.body()
     if len(pdf) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Resume PDF must be 15 MB or smaller.")
@@ -267,9 +311,7 @@ async def canva_import_pdf(request: Request, title: str = "Forma Resume"):
 
 @app.get("/api/v1/canva/imports/{job_id}")
 async def canva_import_status(job_id: str, request: Request):
-    sid = _sid_from_request(request)
-    if not sid:
-        raise HTTPException(status_code=401, detail="Connect a Canva account first.")
+    sid = _require_admin(request)
     if not job_id or len(job_id) > 200 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in job_id):
         raise HTTPException(status_code=400, detail="Invalid Canva import job ID.")
     token = await _access_token(sid)
