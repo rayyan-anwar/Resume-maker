@@ -162,6 +162,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   meta.textContent="Market: "+c.country+" · Paper: "+c.paper+" · Photo: "+c.photo+" · Length: "+c.length;
   apply.dataset.template=template;apply.dataset.countryValue=countryValue;apply.dataset.family=c.family;apply.dataset.industry=sector.value==="general"?"":sector.value;apply.dataset.paper=c.paper;option.dataset.family=c.family;option.dataset.industry=sector.value==="general"?"":sector.value;option.dataset.paper=c.paper;
   option.textContent=c.country+" · "+template;
+  select.value=countryValue;select.dispatchEvent(new Event("change",{bubbles:true}));
  }
  [region,sector].forEach(x=>x.addEventListener("change",update));
  [company,role].forEach(x=>x.addEventListener("input",update));
