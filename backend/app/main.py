@@ -121,7 +121,19 @@ def _admin_sid(request: Request) -> str | None:
 
 def _require_admin(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
-    sid = _sid_from_request(request) if authorization.lower().startswith("bearer ") else _admin_sid(request)
+    sid = None
+    if authorization.lower().startswith("bearer "):
+        payload = _unsign(authorization[7:].strip())
+        if payload:
+            try:
+                decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+                data = json.loads(decoded)
+                if int(data.get("expires_at", 0)) >= int(time.time()) and data.get("sid"):
+                    sid = str(data["sid"])
+            except (ValueError, TypeError, json.JSONDecodeError):
+                sid = None
+    if not sid:
+        sid = _admin_sid(request)
     if not sid:
         raise HTTPException(status_code=401, detail="Owner-only Canva console. Sign in with the Forma admin key.")
     return sid
