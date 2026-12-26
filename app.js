@@ -295,7 +295,7 @@ function update(){
  $("removeResumeSection")?.addEventListener("click",()=>{const pair=sectionPairs()[Number($("editorSection").value)];if(!pair)return;if(!confirm("Remove the "+pair.head.textContent+" section?"))return;pair.head.remove();pair.body.remove();refreshSectionPicker();if(hint)hint.textContent="Section removed from this resume."});
  paper.addEventListener("input",refreshSectionPicker);
 
- paper.addEventListener("input",e=>{const id=e.target.id,source=sourceIds[id];if(source&&$(source)){$(source).value=e.target.innerText;$(source).dispatchEvent(new Event("input",{bubbles:true}))}});
+ paper.addEventListener("input",e=>{const editable=e.target.closest("p[id]"),id=editable?.id,source=sourceIds[id];if(source&&$(source)){const serialize=node=>[...node.childNodes].map(child=>{if(child.tagName==="UL"||child.tagName==="OL")return [...child.children].map((li,index)=>(child.tagName==="UL"?"• ":(index+1)+". ")+li.innerText).join("\n");if(child.tagName==="BR")return "\n";return child.textContent||""}).join("").trim();$(source).value=serialize(editable);$(source).dispatchEvent(new Event("input",{bubbles:true}))}});
  $("editorFont").addEventListener("change",e=>paper.style.fontFamily=e.target.value);
  $("editorAccent").addEventListener("input",e=>{paper.style.setProperty("--resume-accent",e.target.value);paper.style.setProperty("--resume-accent-soft",e.target.value+"22");paper.querySelectorAll("h1,h2,h3").forEach(node=>node.style.color=e.target.value);paper.querySelectorAll("hr").forEach(node=>node.style.borderColor=e.target.value)});
  $("editorScale").addEventListener("change",e=>{paper.classList.remove("editor-compact","editor-balanced","editor-spacious");paper.classList.add("editor-"+e.target.value)});
