@@ -20,7 +20,7 @@ def canva_env(monkeypatch, tmp_path):
     monkeypatch.setenv("FORMA_CANVA_ADMIN_KEY", "test-owner-admin-key")
     monkeypatch.setenv("FORMA_FRONTEND_URL", "https://forma.example.test/")
     monkeypatch.setattr(api, "DB_PATH", tmp_path / "canva.sqlite3")
-    return TestClient(api.app, follow_redirects=False)
+    return TestClient(api.app, base_url="https://testserver", follow_redirects=False)
 
 
 def owner_login(client):
