@@ -303,43 +303,6 @@ function update(){
  function move(delta){const pairs=sectionPairs(),index=Number($("editorSection").value),target=index+delta;if(target<0||target>=pairs.length)return;const a=pairs[index],b=pairs[target];if(delta<0){paper.insertBefore(a.head,b.head);paper.insertBefore(a.body,b.head)}else{paper.insertBefore(b.head,a.head);paper.insertBefore(b.body,a.head)}$("editorSection").value=String(target)}
  $("moveSectionUp").addEventListener("click",()=>move(-1));$("moveSectionDown").addEventListener("click",()=>move(1));
  $("resetEditorStyle").addEventListener("click",()=>{paper.style.fontFamily="";paper.style.removeProperty("--resume-accent");paper.style.removeProperty("--resume-accent-soft");paper.querySelectorAll("h1,h2,h3,hr").forEach(node=>node.style.removeProperty("color"));paper.querySelectorAll("hr").forEach(node=>node.style.removeProperty("border-color"));paper.classList.remove("editor-compact","editor-spacious");paper.classList.add("editor-balanced");$("editorFont").value="Arial, sans-serif";$("editorAccent").value="#8b6c51";$("editorScale").value="balanced";setEditing(false)});
- let apiBase=(window.FORMA_CONFIG&&window.FORMA_CONFIG.apiBase||"").replace(/\/$/,"");try{apiBase=(localStorage.getItem("forma-api-base")||apiBase).replace(/\/$/,"")}catch(e){}const status=$("canvaStatus"),list=$("canvaDesignList");let canvaApiToken=null;const canvaHeaders=(extra={})=>({...extra,...(canvaApiToken?{Authorization:"Bearer "+canvaApiToken}:{})});
- const apiInput=$("formaApiBaseInput"),saveApi=$("saveFormaApiBase");if(apiInput)apiInput.value=apiBase;
- saveApi?.addEventListener("click",()=>{try{const value=apiInput.value.trim().replace(/\/+$/,"");const parsed=new URL(value);if(parsed.protocol!=="https:")throw new Error("Use an HTTPS backend URL.");apiBase=value;try{localStorage.setItem("forma-api-base",value)}catch(e){}canvaApiToken=null;status.textContent="Backend URL saved. Checking connection…";canvaStatus()}catch(error){status.textContent=error.message||"Enter a valid HTTPS backend URL."}});
+ // Canva account management is isolated in the private owner console at /admin-canva.html.
 
- async function canvaStatus(){if(!apiBase){status.textContent="Backend not configured. Set FORMA_CONFIG.apiBase in app-config.js after deploying the API.";return null}try{const res=await fetch(apiBase+"/api/v1/canva/status",{headers:canvaHeaders()});if(!res.ok)throw new Error("Backend returned "+res.status);const data=await res.json();status.textContent=data.connected?"Canva account connected. Your designs are available below.":data.configured?"Canva is ready. Connect your account to continue.":"Canva Developer credentials are not configured on the backend.";return data}catch(err){status.textContent="Cannot reach the Forma backend. Check API URL, HTTPS and CORS settings.";return null}}
- async function connect(){const data=await canvaStatus();if(data?.connected){await loadDesigns();return}if(!data||!data.configured){if(data&&!data.configured)status.textContent="Owner setup required: configure Canva Client ID, Client Secret, redirect URL and token-encryption key on the backend.";return}window.location.href=apiBase+"/api/v1/canva/authorize"}
- async function loadDesigns(){const data=await canvaStatus();if(!data||!data.connected)return;try{const res=await fetch(apiBase+"/api/v1/canva/designs",{headers:canvaHeaders()});if(!res.ok)throw new Error();const payload=await res.json();const designs=payload.items||payload.designs||[];list.replaceChildren();if(!designs.length){list.textContent="No Canva designs found yet. Create a design in Canva, then refresh this list.";return}designs.forEach(item=>{const row=document.createElement("div");row.className="canva-design-item";const name=document.createElement("strong");name.textContent=item.title||"Untitled Canva design";const link=document.createElement("a");link.href=item.urls?.edit_url||item.urls?.view_url||"https://www.canva.com/";link.target="_blank";link.rel="noopener";link.textContent="Open ↗";row.append(name,link);list.append(row)})}catch(e){status.textContent="Could not load Canva designs. Reconnect or check the backend logs."}}
- $("connectCanva").addEventListener("click",connect);$("refreshCanvaDesigns").addEventListener("click",loadDesigns);
- async function sendResumeToCanva(){
-   const button=$("sendResumeToCanva");
-   if(!apiBase){status.textContent="Configure the Forma API URL before sending a resume to Canva.";return}
-   if(typeof window.html2pdf!=="function"){status.textContent="PDF export library could not load. Check your connection and retry.";return}
-   button.disabled=true;button.textContent="Preparing resume PDF…";
-   try{
-     const name=($("name")?.value||"Forma Resume").trim();
-     const blob=await window.html2pdf().set({margin:[10,10,10,10],filename:(name||"Forma Resume")+".pdf",image:{type:"jpeg",quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"]}}).from(paper).outputPdf("blob");
-     button.textContent="Importing into Canva…";
-     const response=await fetch(apiBase+"/api/v1/canva/import-pdf?title="+encodeURIComponent(name+" Resume"),{method:"POST",headers:canvaHeaders({"Content-Type":"application/pdf"}),body:blob});
-     const data=await response.json();if(!response.ok)throw new Error(data.detail||"Canva import failed.");
-     let job=data;
-     for(let attempt=0;job.status==="in_progress"&&attempt<10;attempt++){
-       await new Promise(resolve=>setTimeout(resolve,2000));
-       const poll=await fetch(apiBase+"/api/v1/canva/imports/"+encodeURIComponent(job.job_id),{headers:canvaHeaders()});
-       job=await poll.json();if(!poll.ok)throw new Error(job.detail||"Could not check Canva import.");
-     }
-     if(job.status==="failed")throw new Error(job.error?.message||"Canva could not import this PDF.");
-     const design=job.designs?.[0];
-     if(design?.urls?.edit_url){status.textContent="Resume imported into Canva. Open the editable design.";const link=document.createElement("a");link.href=design.urls.edit_url;link.target="_blank";link.rel="noopener";link.textContent="Open imported resume in Canva ↗";link.className="canva-import-result";list.prepend(link);}
-     else if(job.status==="in_progress"){status.textContent="Canva is still processing this resume. Refresh your designs in a moment.";}
-     else {status.textContent="Canva import completed, but no edit link was returned. Refresh your designs.";}
-   }catch(error){status.textContent=error.message||"Could not send this resume to Canva."}
-   finally{button.disabled=false;button.textContent="Send this resume to Canva"}
- }
- $("sendResumeToCanva").addEventListener("click",sendResumeToCanva);
-
- const callbackParams=new URLSearchParams(location.search),exchangeCode=callbackParams.get("canva_code");
- if(exchangeCode&&apiBase){history.replaceState({},document.title,location.pathname+location.hash);status.textContent="Finishing secure Canva connection…";fetch(apiBase+"/api/v1/canva/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:exchangeCode})}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.detail||"Canva connection could not be completed.");canvaApiToken=data.api_token;status.textContent="Canva account connected.";await loadDesigns()}).catch(error=>{status.textContent=error.message||"Canva connection could not be completed."})}
- else if(callbackParams.get("canva")==="error"){history.replaceState({},document.title,location.pathname+location.hash);status.textContent="Canva authorization was cancelled or failed. Please try again."}
- else canvaStatus();
 })();
