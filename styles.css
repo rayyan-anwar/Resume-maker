@@ -518,3 +518,14 @@ body[data-theme="light"] .targeting-title h3{color:#29271f}body[data-theme="ligh
 .paper.design-rirekisho{display:block;padding:28px!important;border:1px solid #7b8580;font-family:"Yu Gothic","Meiryo",Arial,sans-serif}.paper.design-rirekisho:before{content:"履歴書  /  RIREKISHO STYLE";display:block;padding:0 0 10px;margin-bottom:15px;border-bottom:2px solid #7b8580;font-size:12px;font-weight:700;letter-spacing:.12em;color:#3d5149}.paper.design-rirekisho h1{font-size:23px;border-bottom:1px solid #aab2ad;padding-bottom:9px}.paper.design-rirekisho h2{font-size:11px}.paper.design-rirekisho h3{background:#eef1ef;border:1px solid #c8d0cb;padding:7px;font-size:9px}.paper.design-rirekisho h3+p{border:1px solid #d5dbd7;padding:9px;margin:0 0 5px}
 @media(max-width:650px){.paper.design-modern,.paper.design-timeline,.paper.design-sidebar,.paper.design-technical,.paper.design-creative,.paper.design-grid{grid-template-columns:1fr;padding:26px!important}.paper.design-modern h3,.paper.design-modern h3+p,.paper.design-timeline h3,.paper.design-timeline h3+p,.paper.design-sidebar h3,.paper.design-sidebar h3+p,.paper.design-technical h3,.paper.design-technical h3+p,.paper.design-creative h3,.paper.design-creative h3+p,.paper.design-grid h3,.paper.design-grid h3+p{grid-column:1}.paper.design-rirekisho{padding:20px!important}}
 @media print{.paper.design-rirekisho:before{color:#263b35!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* Resume editing tools: inline formatting, real list semantics and section controls */
+.native-editor-formatting{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel-soft)}
+.editor-tool-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:5px}
+.native-editor-formatting button{min-width:38px}
+.paper ul,.paper ol{margin:7px 0 12px;padding-left:22px;line-height:1.55}
+.paper li{padding-left:3px;margin:0 0 3px;break-inside:avoid}
+.paper [contenteditable="true"]{outline:1px dashed #bd966e;outline-offset:3px;cursor:text}
+.paper [contenteditable="true"]:focus{outline:2px solid #b98c62;background:#fffaf4}
+.paper h3[contenteditable="true"]{min-width:90px}
+@media(max-width:650px){.native-editor-formatting{gap:6px}.editor-tool-label{width:100%}}
