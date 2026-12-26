@@ -4,7 +4,7 @@
   let apiBase = (window.FORMA_CONFIG && window.FORMA_CONFIG.apiBase || "").replace(/\/$/, "");
   try { apiBase = localStorage.getItem("forma-api-base") || apiBase; } catch (e) {}
   $("apiBase").value = apiBase;
-  const status = message => { $("status").textContent = message; };
+  const status = message => { $("status").textContent = message; if ($("loginStatus")) $("loginStatus").textContent = message; };
   const request = async (path, options = {}) => {
     if (!apiBase) throw new Error("Set the HTTPS Forma API URL first.");
     const headers = Object.assign({}, options.headers || {});
