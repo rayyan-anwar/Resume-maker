@@ -1,4 +1,4 @@
-const CACHE="forma-studio-v13";
+const CACHE="forma-studio-v14";
 const ASSETS=["./","./index.html","./styles.css","./app.js","./manifest.webmanifest","./favicon.svg","./firebase-config.js","./app-config.js","./admin-canva.html","./admin-canva.js"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
