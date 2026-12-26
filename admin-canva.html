@@ -24,13 +24,13 @@
 <h1>Canva <em>studio.</em></h1>
 <p class="owner-note">Private owner-side Canva connection. Resume users never need a Canva account and will not see this console. The public Forma editor remains the in-app editing experience.</p>
 <section class="panel" id="loginPanel">
+<h3>Backend connection</h3><label>Forma API URL<input id="apiBase" type="url" placeholder="https://your-api-host.example.com"></label><div class="owner-actions"><button id="saveApi" class="secondary" type="button">Save API URL</button></div>
 <h3>Owner authentication</h3><label>Forma admin key<input id="adminKey" type="password" autocomplete="current-password" placeholder="Enter backend admin key"></label>
 <div class="owner-actions"><button id="loginButton" type="button">Unlock owner console</button></div>
 </section>
 <section class="panel" id="workspace" hidden>
 <div class="owner-head"><div><small>OWNER CONNECTION</small><h3>Canva account</h3></div><button type="button" class="secondary" id="logoutButton">Sign out</button></div>
-<label>Forma API URL<input id="apiBase" type="url" placeholder="https://your-api-host.example.com"></label>
-<div class="owner-actions"><button id="saveApi" class="secondary" type="button">Save API URL</button><button id="connectButton" type="button">Connect owner Canva</button><button id="refreshButton" class="secondary" type="button">Refresh designs</button></div>
+<div class="owner-actions"><button id="connectButton" type="button">Connect owner Canva</button><button id="refreshButton" class="secondary" type="button">Refresh designs</button></div>
 <p class="owner-status" id="status" role="status">Checking owner session…</p><div id="designs"></div>
 <hr><h3>Import an owner template PDF into Canva</h3>
 <p class="owner-note">Use this for Forma-owned template drafts. Canva conversion can change fonts or layout; inspect the imported design before using it.</p>
