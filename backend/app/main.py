@@ -120,7 +120,7 @@ def _admin_sid(request: Request) -> str | None:
     return None
 
 def _require_admin(request: Request) -> str:
-    sid = _admin_sid(request)
+    sid = _sid_from_request(request) or _admin_sid(request)
     if not sid:
         raise HTTPException(status_code=401, detail="Owner-only Canva console. Sign in with the Forma admin key.")
     return sid
@@ -176,7 +176,6 @@ def _issue_api_token(sid: str) -> str:
 
 @app.post("/api/v1/canva/exchange")
 def canva_exchange(request: Request, body: CanvaExchangeRequest, response: Response):
-    _require_admin(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     code_hash = hashlib.sha256(body.code.encode()).hexdigest()
