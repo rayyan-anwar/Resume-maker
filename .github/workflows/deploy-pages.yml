@@ -28,7 +28,7 @@ jobs:
       - name: Prepare static website
         run: |
           mkdir -p _site
-          cp index.html styles.css app.js app-config.js firebase-config.js manifest.webmanifest favicon.svg sw.js _site/
+          cp index.html styles.css app.js app-config.js firebase-config.js manifest.webmanifest favicon.svg sw.js admin-canva.html admin-canva.js _site/
       - name: Upload static website
         uses: actions/upload-pages-artifact@v4
         with:
