@@ -24,4 +24,4 @@ jobs:
       - name: Run backend and integration tests
         run: python -m pytest -q
       - name: Check frontend JavaScript syntax
-        run: node --check app.js
+        run: node --check app.js && node --check admin-canva.js
