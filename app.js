@@ -444,8 +444,8 @@ function update(){
  $("editorAccent")?.addEventListener("input",schedule);
  preview.addEventListener("input",schedule);
  firebase.auth().onAuthStateChanged(async next=>{
-  clearTimeout(timer);revision++;user=next;dirty=false;
-  if(!user){saveButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
+  clearTimeout(timer);revision++;if(user?.uid!==next?.uid)activeResumeId="default";user=next;dirty=false;
+  if(!user){saveButton.disabled=true;picker.disabled=true;newButton.disabled=true;deleteButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
   saveButton.disabled=false;setStatus("Loading your saved resumes…");await refreshLibrary(activeResumeId);await restore();
  });
 })();
