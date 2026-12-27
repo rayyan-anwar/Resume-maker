@@ -306,3 +306,66 @@ function update(){
  // Canva account management is isolated in the private owner console at /admin-canva.html.
 
 })();
+
+
+/* FORMA_CLOUD_RESUME_SYNC_V1: authenticated, per-user Firestore resume sync. */
+(function(){
+ const ids=["name","role","contact","summary","experience","education","skills","projects"];
+ const $=id=>document.getElementById(id);
+ const preview=$("preview"),openAccount=$("openAuth");
+ if(!preview||!openAccount||!window.firebase||!firebase.apps.length||!firebase.firestore)return;
+ const db=firebase.firestore();
+ const saveButton=document.createElement("button");
+ saveButton.type="button";saveButton.id="cloudSaveResume";saveButton.className="secondary";
+ saveButton.textContent="Save to account";
+ const pdf=$("pdf");if(pdf&&pdf.parentNode)pdf.parentNode.insertBefore(saveButton,pdf.nextSibling);
+ const status=document.createElement("p");status.id="cloudSaveStatus";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+ status.style.cssText="font-size:12px;min-height:18px;margin:6px 0;color:var(--muted)";
+ saveButton.insertAdjacentElement("afterend",status);
+ let user=null,loading=false,timer=null,saving=false,dirty=false;
+ const docRef=()=>db.doc("users/"+user.uid+"/resumes/default");
+ function setStatus(message){status.textContent=message}
+ function collect(){
+  const fields={};ids.forEach(id=>fields[id]=($(id)?.value||"").slice(0,12000));
+  return {schemaVersion:1,fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
+ }
+ function schedule(){if(!user||loading)return;dirty=true;clearTimeout(timer);setStatus("Changes pending…");timer=setTimeout(save,1100)}
+ async function save(){
+  if(!user||loading||saving||!dirty)return;
+  saving=true;saveButton.disabled=true;
+  try{
+   const data=collect();await docRef().set({...data,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   dirty=false;setStatus("Saved securely to your account.");
+  }catch(error){setStatus("Cloud save failed: "+(error.message||"Check Firestore setup and security rules."));}
+  finally{saving=false;saveButton.disabled=false}
+ }
+ async function restore(){
+  loading=true;clearTimeout(timer);
+  try{
+   const snapshot=await docRef().get();
+   if(!snapshot.exists){dirty=false;setStatus("No saved resume yet. Your edits will sync to this account.");return}
+   const data=snapshot.data()||{},fields=data.fields||{};
+   ids.forEach(id=>{if(typeof fields[id]==="string"&&$(id)){$(id).value=fields[id];$(id).dispatchEvent(new Event("input",{bubbles:true}))}});
+   if(typeof data.country==="string"&&$("resumeCountry")){$("resumeCountry").value=data.country;$("resumeCountry").dispatchEvent(new Event("change",{bubbles:true}))}
+   if(typeof data.sector==="string"&&$("resumeSector")){$("resumeSector").value=data.sector;$("resumeSector").dispatchEvent(new Event("change",{bubbles:true}))}
+   if(typeof data.template==="string"&&$("template")){const select=$("template");if([...select.options].some(o=>o.value===data.template)){select.value=data.template;select.dispatchEvent(new Event("change",{bubbles:true}))}}
+   const editor=data.editor||{};
+   if(editor.font&&$("editorFont")){$("editorFont").value=editor.font;$("editorFont").dispatchEvent(new Event("change",{bubbles:true}))}
+   if(editor.accent&&/^#[0-9a-f]{6}$/i.test(editor.accent)&&$("editorAccent")){$("editorAccent").value=editor.accent;$("editorAccent").dispatchEvent(new Event("input",{bubbles:true}))}
+   if(["compact","balanced","spacious"].includes(editor.scale)&&$("editorScale")){$("editorScale").value=editor.scale;$("editorScale").dispatchEvent(new Event("change",{bubbles:true}))}
+   if(typeof render==="function")render();
+   dirty=false;setStatus("Your saved resume has been restored on this device.");
+  }catch(error){setStatus("Could not load your cloud resume: "+(error.message||"Check Firestore setup."))}
+  finally{loading=false}
+ }
+ saveButton.addEventListener("click",()=>{dirty=true;save()});
+ ids.forEach(id=>$(id)?.addEventListener("input",schedule));
+ ["template","resumeCountry","resumeSector","editorFont","editorAccent","editorScale"].forEach(id=>$(id)?.addEventListener("change",schedule));
+ $("editorAccent")?.addEventListener("input",schedule);
+ preview.addEventListener("input",schedule);
+ firebase.auth().onAuthStateChanged(async next=>{
+  clearTimeout(timer);user=next;dirty=false;
+  if(!user){saveButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
+  saveButton.disabled=false;setStatus("Loading your saved resume…");await restore();
+ });
+})();
