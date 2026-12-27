@@ -8,7 +8,7 @@ service cloud.firestore {
       return value is string && value.size() <= 12000;
     }
     function validResume() {
-      return request.resource.data.keys().hasOnly(['schemaVersion', 'fields', 'template', 'country', 'sector', 'customSections', 'editor', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['schemaVersion', 'fields', 'template', 'country', 'sector', 'targeting', 'customSections', 'editor', 'updatedAt'])
         && request.resource.data.schemaVersion == 1
         && request.resource.data.fields is map
         && request.resource.data.fields.keys().hasOnly(['name', 'role', 'contact', 'summary', 'experience', 'education', 'skills', 'projects'])
@@ -23,6 +23,10 @@ service cloud.firestore {
         && validText(request.resource.data.template)
         && validText(request.resource.data.country)
         && validText(request.resource.data.sector)
+        && request.resource.data.targeting is map
+        && request.resource.data.targeting.keys().hasOnly(['company', 'role'])
+        && validText(request.resource.data.targeting.company)
+        && validText(request.resource.data.targeting.role)
         && validText(request.resource.data.customSections)
         && request.resource.data.editor is map
         && request.resource.data.editor.keys().hasOnly(['font', 'accent', 'scale'])
