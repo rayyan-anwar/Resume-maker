@@ -22,7 +22,8 @@ service cloud.firestore {
         && validText(request.resource.data.fields.projects)
         && validText(request.resource.data.template)
         && validText(request.resource.data.country)
-        && validText(request.resource.data.sector)\n        && validText(request.resource.data.customSections)
+        && validText(request.resource.data.sector)
+        && validText(request.resource.data.customSections)
         && request.resource.data.editor is map
         && request.resource.data.editor.keys().hasOnly(['font', 'accent', 'scale'])
         && validText(request.resource.data.editor.font)
