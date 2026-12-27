@@ -266,7 +266,7 @@ function update(){
  let auth=null,creating=false,user=null;
  const configured=config.apiKey!=="YOUR_FIREBASE_WEB_API_KEY"&&config.projectId!=="YOUR_PROJECT_ID"&&config.appId!=="YOUR_FIREBASE_APP_ID";
  function message(s){status.textContent=s}
- function show(){overlay.hidden=false;message(configured?"Choose a sign-in method.":"Owner setup required: add Firebase web config in app.js.");}
+ function show(){overlay.hidden=false;message(configured?"Choose a sign-in method.":"Owner setup required: configure firebase-config.js and enable Google + Email/Password in Firebase.");}
  function close(){overlay.hidden=true}
  open.addEventListener("click",show);$("closeAuth").addEventListener("click",close);
  overlay.addEventListener("click",e=>{if(e.target===overlay)close()});
@@ -291,8 +291,8 @@ function update(){
  const formatButtons=[...document.querySelectorAll("[data-format]")];
  formatButtons.forEach(button=>button.addEventListener("click",()=>{if(!editing)setEditing(true);paper.focus();document.execCommand(button.dataset.format,false,null)}));
  function refreshSectionPicker(){const picker=$("editorSection");if(!picker)return;const current=picker.value;picker.replaceChildren();sectionPairs().forEach((pair,index)=>{const option=document.createElement("option");option.value=String(index);option.textContent=pair.head.textContent||("Section "+(index+1));picker.append(option)});if(picker.options.length)picker.value=String(Math.min(Number(current)||0,picker.options.length-1))}
- $("addResumeSection")?.addEventListener("click",()=>{const title=prompt("New section heading (e.g. Certifications):","CERTIFICATIONS");if(!title||!title.trim())return;const body=prompt("Add content. Start lines with • for bullets or 1. for numbered points:","• Add your achievement here");if(body===null)return;const heading=document.createElement("h3");heading.dataset.formaCustomSection="true";heading.textContent=title.trim().toUpperCase();heading.contentEditable="true";const content=document.createElement("p");content.dataset.formaCustomSection="true";content.textContent=body;content.contentEditable="true";content.classList.add("direct-editable");paper.append(heading,content);refreshSectionPicker();$("editorSection").value=String(sectionPairs().length-1);if(hint)hint.textContent="Section added. Edit its heading and content directly on the page."});
- $("removeResumeSection")?.addEventListener("click",()=>{const pair=sectionPairs()[Number($("editorSection").value)];if(!pair)return;if(!confirm("Remove the "+pair.head.textContent+" section?"))return;pair.head.remove();pair.body.remove();refreshSectionPicker();if(hint)hint.textContent="Section removed from this resume."});
+ $("addResumeSection")?.addEventListener("click",()=>{const title=prompt("New section heading (e.g. Certifications):","CERTIFICATIONS");if(!title||!title.trim())return;const body=prompt("Add content. Start lines with • for bullets or 1. for numbered points:","• Add your achievement here");if(body===null)return;const heading=document.createElement("h3");heading.dataset.formaCustomSection="true";heading.textContent=title.trim().toUpperCase();heading.contentEditable="true";const content=document.createElement("p");content.dataset.formaCustomSection="true";content.textContent=body;content.contentEditable="true";content.classList.add("direct-editable");paper.append(heading,content);refreshSectionPicker();$("editorSection").value=String(sectionPairs().length-1);paper.dispatchEvent(new Event("input",{bubbles:true}));if(hint)hint.textContent="Section added. Edit its heading and content directly on the page."});
+ $("removeResumeSection")?.addEventListener("click",()=>{const pair=sectionPairs()[Number($("editorSection").value)];if(!pair)return;if(!confirm("Remove the "+pair.head.textContent+" section?"))return;pair.head.remove();pair.body.remove();refreshSectionPicker();paper.dispatchEvent(new Event("input",{bubbles:true}));if(hint)hint.textContent="Section removed from this resume."});
  paper.addEventListener("input",refreshSectionPicker);
 
  paper.addEventListener("input",e=>{const editable=e.target.closest("p[id]"),id=editable?.id,source=sourceIds[id];if(source&&$(source)){const serialize=node=>[...node.childNodes].map(child=>{if(child.tagName==="UL"||child.tagName==="OL")return [...child.children].map((li,index)=>(child.tagName==="UL"?"• ":(index+1)+". ")+li.innerText).join("\n");if(child.tagName==="BR")return "\n";return child.textContent||""}).join("").trim();$(source).value=serialize(editable);$(source).dispatchEvent(new Event("input",{bubbles:true}))}});
@@ -327,7 +327,8 @@ function update(){
  function setStatus(message){status.textContent=message}
  function collect(){
   const fields={};ids.forEach(id=>fields[id]=($(id)?.value||"").slice(0,12000));
-  const customSections=[...preview.querySelectorAll("h3[data-forma-custom-section]")].map(head=>({title:(head.textContent||"").slice(0,120),body:(head.nextElementSibling?.innerText||"").slice(0,1000)})).slice(0,10);\n  return {schemaVersion:1,fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",customSections:JSON.stringify(customSections).slice(0,12000),editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
+  const customSections=[...preview.querySelectorAll("h3[data-forma-custom-section]")].map(head=>({title:(head.textContent||"").slice(0,120),body:(head.nextElementSibling?.innerText||"").slice(0,1000)})).slice(0,10);
+  return {schemaVersion:1,fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",customSections:JSON.stringify(customSections).slice(0,12000),editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
  }
  function schedule(){if(!user||loading)return;dirty=true;clearTimeout(timer);setStatus("Changes pending…");timer=setTimeout(save,1100)}
  async function save(){
@@ -337,7 +338,7 @@ function update(){
    const data=collect();await docRef().set({...data,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
    dirty=false;setStatus("Saved securely to your account.");
   }catch(error){setStatus("Cloud save failed: "+(error.message||"Check Firestore setup and security rules."));}
-  finally{saving=false;saveButton.disabled=false}
+  finally{saving=false;saveButton.disabled=false;if(dirty&&!loading)timer=setTimeout(save,350)}
  }
  async function restore(){
   loading=true;clearTimeout(timer);
@@ -353,6 +354,8 @@ function update(){
    if(editor.font&&$("editorFont")){$("editorFont").value=editor.font;$("editorFont").dispatchEvent(new Event("change",{bubbles:true}))}
    if(editor.accent&&/^#[0-9a-f]{6}$/i.test(editor.accent)&&$("editorAccent")){$("editorAccent").value=editor.accent;$("editorAccent").dispatchEvent(new Event("input",{bubbles:true}))}
    if(["compact","balanced","spacious"].includes(editor.scale)&&$("editorScale")){$("editorScale").value=editor.scale;$("editorScale").dispatchEvent(new Event("change",{bubbles:true}))}
+   preview.querySelectorAll("[data-forma-custom-section]").forEach(node=>node.remove());
+   try{const sections=JSON.parse(data.customSections||"[]");if(Array.isArray(sections))sections.slice(0,10).forEach(section=>{if(!section||typeof section.title!=="string"||typeof section.body!=="string")return;const heading=document.createElement("h3");heading.dataset.formaCustomSection="true";heading.textContent=section.title.slice(0,120);heading.contentEditable="true";const body=document.createElement("p");body.dataset.formaCustomSection="true";body.textContent=section.body.slice(0,1000);body.contentEditable="true";body.classList.add("direct-editable");preview.append(heading,body)})}catch(ignore){}
    if(typeof render==="function")render();
    dirty=false;setStatus("Your saved resume has been restored on this device.");
   }catch(error){setStatus("Could not load your cloud resume: "+(error.message||"Check Firestore setup."))}
