@@ -446,6 +446,6 @@ function update(){
  firebase.auth().onAuthStateChanged(async next=>{
   clearTimeout(timer);revision++;if(user?.uid!==next?.uid)activeResumeId="default";user=next;dirty=false;
   if(!user){saveButton.disabled=true;picker.disabled=true;newButton.disabled=true;deleteButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
-  saveButton.disabled=false;setStatus("Loading your saved resumes…");await refreshLibrary(activeResumeId);await restore();
+  saveButton.disabled=false;picker.disabled=false;newButton.disabled=false;setStatus("Loading your saved resumes…");await refreshLibrary(activeResumeId);await restore();
  });
 })();
