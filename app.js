@@ -371,12 +371,12 @@ function update(){
  function schedule(){if(!user||loading)return;dirty=true;revision++;clearTimeout(timer);setStatus("Changes pending…");timer=setTimeout(save,1100)}
  async function save(){
   if(!user||loading||saving||!dirty)return;
-  saving=true;saveButton.disabled=true;const uid=user.uid,savedRevision=revision;
+  saving=true;saveButton.disabled=true;picker.disabled=true;newButton.disabled=true;deleteButton.disabled=true;const uid=user.uid,savedRevision=revision;
   try{
    const data=collect();await docRef(uid).set({...data,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
    if(user&&user.uid===uid&&revision===savedRevision){dirty=false;setStatus("Saved securely to your account.")}else if(user&&user.uid===uid){dirty=true;setStatus("Newer edits pending sync…")}
   }catch(error){setStatus("Cloud save failed: "+(error.message||"Check Firestore setup and security rules."));}
-  finally{saving=false;saveButton.disabled=false;if(dirty&&!loading)timer=setTimeout(save,350)}
+  finally{saving=false;saveButton.disabled=false;picker.disabled=false;newButton.disabled=false;deleteButton.disabled=resumeDocs.length<=1;if(dirty&&!loading)timer=setTimeout(save,350)}
  }
  async function restore(){
   const uid=user.uid;loading=true;clearTimeout(timer);revision++;
