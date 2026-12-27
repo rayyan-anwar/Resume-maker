@@ -11,9 +11,10 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly(['schemaVersion', 'fields', 'template', 'country', 'sector', 'targeting', 'customSections', 'editor', 'updatedAt'])
         && request.resource.data.schemaVersion == 1
         && request.resource.data.fields is map
-        && request.resource.data.fields.keys().hasOnly(['name', 'role', 'contact', 'summary', 'experience', 'education', 'skills', 'projects'])
+        && request.resource.data.fields.keys().hasOnly(['name', 'role', 'email', 'contact', 'summary', 'experience', 'education', 'skills', 'projects'])
         && validText(request.resource.data.fields.name)
         && validText(request.resource.data.fields.role)
+        && validText(request.resource.data.fields.email)
         && validText(request.resource.data.fields.contact)
         && validText(request.resource.data.fields.summary)
         && validText(request.resource.data.fields.experience)
