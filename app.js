@@ -349,16 +349,24 @@ function update(){
  saveButton.type="button";saveButton.id="cloudSaveResume";saveButton.className="secondary";
  saveButton.textContent="Save to account";
  const pdf=$("pdf");if(pdf&&pdf.parentNode)pdf.parentNode.insertBefore(saveButton,pdf.nextSibling);
+ const library=document.createElement("div");library.id="resumeCloudLibrary";library.className="resume-cloud-library";
+ library.style.cssText="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0";
+ const picker=document.createElement("select");picker.id="cloudResumePicker";picker.setAttribute("aria-label","Choose saved resume");
+ picker.style.cssText="max-width:220px;min-width:150px";
+ const newButton=document.createElement("button");newButton.type="button";newButton.id="newCloudResume";newButton.className="secondary";newButton.textContent="New resume";
+ const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.id="deleteCloudResume";deleteButton.className="secondary";deleteButton.textContent="Delete resume";
+ library.append(picker,newButton,deleteButton);saveButton.insertAdjacentElement("afterend",library);
  const status=document.createElement("p");status.id="cloudSaveStatus";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  status.style.cssText="font-size:12px;min-height:18px;margin:6px 0;color:var(--muted)";
- saveButton.insertAdjacentElement("afterend",status);
- let user=null,loading=false,timer=null,saving=false,dirty=false,revision=0;
- const docRef=uid=>db.doc("users/"+uid+"/resumes/default");
+ library.insertAdjacentElement("afterend",status);
+ let user=null,loading=false,timer=null,saving=false,dirty=false,revision=0,activeResumeId="default",resumeDocs=[];
+ const collectionRef=uid=>db.collection("users").doc(uid).collection("resumes");
+ const docRef=(uid,id=activeResumeId)=>collectionRef(uid).doc(id);
  function setStatus(message){status.textContent=message}
  function collect(){
   const fields={};ids.forEach(id=>fields[id]=($(id)?.value||"").slice(0,12000));
   const customSections=[...preview.querySelectorAll("h3[data-forma-custom-section]")].map(head=>({title:(head.textContent||"").slice(0,120),body:(head.nextElementSibling?.innerText||"").slice(0,1000)})).slice(0,10);
-  return {schemaVersion:1,fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",targeting:{company:$("targetCompany")?.value||"",role:$("targetRole")?.value||""},customSections:JSON.stringify(customSections).slice(0,12000),editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
+  return {schemaVersion:1,title:(picker.selectedOptions[0]?.textContent||"My resume").slice(0,80),fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",targeting:{company:$("targetCompany")?.value||"",role:$("targetRole")?.value||""},customSections:JSON.stringify(customSections).slice(0,12000),editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
  }
  function schedule(){if(!user||loading)return;dirty=true;revision++;clearTimeout(timer);setStatus("Changes pending…");timer=setTimeout(save,1100)}
  async function save(){
@@ -373,7 +381,7 @@ function update(){
  async function restore(){
   const uid=user.uid;loading=true;clearTimeout(timer);revision++;
   try{
-   const snapshot=await docRef(uid).get();
+   const snapshot=await docRef(uid,activeResumeId).get();
    if(!user||user.uid!==uid)return;
    if(!snapshot.exists){dirty=false;setStatus("No saved resume yet. Your edits will sync to this account.");return}
    const data=snapshot.data()||{},fields=data.fields||{};
@@ -394,6 +402,42 @@ function update(){
   finally{loading=false}
  }
  saveButton.addEventListener("click",()=>{dirty=true;revision++;save()});
+ async function refreshLibrary(preferredId=activeResumeId){
+  if(!user)return;
+  try{
+   const snapshot=await collectionRef(user.uid).orderBy("updatedAt","desc").limit(30).get();
+   if(!user)return;
+   resumeDocs=snapshot.docs.map(doc=>({id:doc.id,title:(doc.data().title||"My resume").slice(0,80)}));
+   if(!resumeDocs.some(item=>item.id==="default"))resumeDocs.push({id:"default",title:"My resume"});
+   if(!resumeDocs.length)resumeDocs=[{id:"default",title:"My resume"}];
+   picker.replaceChildren();
+   resumeDocs.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.title;picker.append(option)});
+   activeResumeId=resumeDocs.some(item=>item.id===preferredId)?preferredId:resumeDocs[0].id;
+   picker.value=activeResumeId;deleteButton.disabled=resumeDocs.length<=1;
+  }catch(error){setStatus("Could not list saved resumes: "+(error.message||"Check Firestore rules."))}
+ }
+ picker.addEventListener("change",async()=>{
+  if(!user||picker.value===activeResumeId)return;
+  const nextId=picker.value;
+  if(dirty){await save();if(dirty){picker.value=activeResumeId;return}}
+  activeResumeId=nextId;await restore();
+ });
+ newButton.addEventListener("click",async()=>{
+  if(!user)return;
+  if(dirty){await save();if(dirty)return}
+  const title=prompt("Name this resume:","New resume");if(!title||!title.trim())return;
+  const ref=collectionRef(user.uid).doc();
+  activeResumeId=ref.id;loading=true;
+  try{await ref.set({schemaVersion:1,title:title.trim().slice(0,80),fields:Object.fromEntries(ids.map(id=>[id,""])),template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"general",targeting:{company:"",role:""},customSections:"[]",editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"#8b6c51",scale:$("editorScale")?.value||"balanced"},updatedAt:firebase.firestore.FieldValue.serverTimestamp()});ids.forEach(id=>{if($(id))$(id).value=""});if(typeof render==="function")render();dirty=false;await refreshLibrary(activeResumeId);setStatus("New resume created and saved.");}
+  catch(error){setStatus("Could not create resume: "+(error.message||"Check Firestore rules."))}
+  finally{loading=false}
+ });
+ deleteButton.addEventListener("click",async()=>{
+  if(!user||resumeDocs.length<=1)return;
+  const selected=activeResumeId;if(!confirm("Permanently delete this saved resume?"))return;
+  try{await docRef(user.uid,selected).delete();activeResumeId=resumeDocs.find(item=>item.id!==selected)?.id||"default";await refreshLibrary(activeResumeId);await restore();setStatus("Resume deleted.");}
+  catch(error){setStatus("Could not delete resume: "+(error.message||"Check Firestore rules."))}
+ });
  ids.forEach(id=>$(id)?.addEventListener("input",schedule));
  ["targetCompany","targetRole"].forEach(id=>$(id)?.addEventListener("input",schedule));
  ["template","resumeCountry","resumeSector","editorFont","editorAccent","editorScale"].forEach(id=>$(id)?.addEventListener("change",schedule));
@@ -402,6 +446,6 @@ function update(){
  firebase.auth().onAuthStateChanged(async next=>{
   clearTimeout(timer);revision++;user=next;dirty=false;
   if(!user){saveButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
-  saveButton.disabled=false;setStatus("Loading your saved resume…");await restore();
+  saveButton.disabled=false;setStatus("Loading your saved resumes…");await refreshLibrary(activeResumeId);await restore();
  });
 })();
