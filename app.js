@@ -177,6 +177,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
 {id:"rirekisho",name:"Japan Rirekisho-inspired",sectors:["general","technology","finance","engineering","healthcare","student"]}
 ];
 const countryDesign={india:"classic",us:"ats",uk:"editorial",canada:"modern",australia:"executive",nz:"minimal",eu:"timeline","eu-photo":"sidebar",gcc:"banner",singapore:"modern",asia:"sidebar",japan:"rirekisho",international:"classic",africa:"executive",americas:"ats",oceania:"modern"};
+const industryDesign={technology:"technical",finance:"finance",consulting:"executive",academic:"academic",government:"federal",healthcare:"clinical",creative:"creative",sales:"horizon",engineering:"technical",law:"editorial",education:"academic",hr:"sidebar",operations:"timeline",product:"portfolio",cybersecurity:"technical",data:"grid",science:"journal",hospitality:"banner",construction:"timeline",aviation:"technical",nonprofit:"executive",media:"portfolio",architecture:"creative",research:"journal",student:"minimal",military:"federal"};
 function countryFormat(c){if(c.family==="japan")return "Japan Rirekisho / Work History";if(c.family==="us")return "US Resume";if(c.family==="uk")return "UK CV";if(c.family==="india")return "India Professional Resume";if(c.family==="eu"||c.family==="eu-photo")return c.country+" CV";if(c.family==="gcc")return c.country+" International CV";return c.country+" Resume / CV"}
 function update(){
  const c=countries.find(x=>x.key===region.value)||{country:"Global / Remote",key:"global",family:"international",paper:"A4",photo:"Generally no photo",length:"Adapt to vacancy"};
@@ -322,33 +323,35 @@ function update(){
  const status=document.createElement("p");status.id="cloudSaveStatus";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  status.style.cssText="font-size:12px;min-height:18px;margin:6px 0;color:var(--muted)";
  saveButton.insertAdjacentElement("afterend",status);
- let user=null,loading=false,timer=null,saving=false,dirty=false;
- const docRef=()=>db.doc("users/"+user.uid+"/resumes/default");
+ let user=null,loading=false,timer=null,saving=false,dirty=false,revision=0;
+ const docRef=uid=>db.doc("users/"+uid+"/resumes/default");
  function setStatus(message){status.textContent=message}
  function collect(){
   const fields={};ids.forEach(id=>fields[id]=($(id)?.value||"").slice(0,12000));
   const customSections=[...preview.querySelectorAll("h3[data-forma-custom-section]")].map(head=>({title:(head.textContent||"").slice(0,120),body:(head.nextElementSibling?.innerText||"").slice(0,1000)})).slice(0,10);
-  return {schemaVersion:1,fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",customSections:JSON.stringify(customSections).slice(0,12000),editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
+  return {schemaVersion:1,fields,template:$("template")?.value||"",country:$("resumeCountry")?.value||"",sector:$("resumeSector")?.value||"",targeting:{company:$("targetCompany")?.value||"",role:$("targetRole")?.value||""},customSections:JSON.stringify(customSections).slice(0,12000),editor:{font:$("editorFont")?.value||"",accent:$("editorAccent")?.value||"",scale:$("editorScale")?.value||"balanced"}};
  }
- function schedule(){if(!user||loading)return;dirty=true;clearTimeout(timer);setStatus("Changes pending…");timer=setTimeout(save,1100)}
+ function schedule(){if(!user||loading)return;dirty=true;revision++;clearTimeout(timer);setStatus("Changes pending…");timer=setTimeout(save,1100)}
  async function save(){
   if(!user||loading||saving||!dirty)return;
-  saving=true;saveButton.disabled=true;
+  saving=true;saveButton.disabled=true;const uid=user.uid,savedRevision=revision;
   try{
-   const data=collect();await docRef().set({...data,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-   dirty=false;setStatus("Saved securely to your account.");
+   const data=collect();await docRef(uid).set({...data,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   if(user&&user.uid===uid&&revision===savedRevision){dirty=false;setStatus("Saved securely to your account.")}else if(user&&user.uid===uid){dirty=true;setStatus("Newer edits pending sync…")}
   }catch(error){setStatus("Cloud save failed: "+(error.message||"Check Firestore setup and security rules."));}
   finally{saving=false;saveButton.disabled=false;if(dirty&&!loading)timer=setTimeout(save,350)}
  }
  async function restore(){
-  loading=true;clearTimeout(timer);
+  const uid=user.uid;loading=true;clearTimeout(timer);revision++;
   try{
-   const snapshot=await docRef().get();
+   const snapshot=await docRef(uid).get();
+   if(!user||user.uid!==uid)return;
    if(!snapshot.exists){dirty=false;setStatus("No saved resume yet. Your edits will sync to this account.");return}
    const data=snapshot.data()||{},fields=data.fields||{};
    ids.forEach(id=>{if(typeof fields[id]==="string"&&$(id)){$(id).value=fields[id];$(id).dispatchEvent(new Event("input",{bubbles:true}))}});
    if(typeof data.country==="string"&&$("resumeCountry")){$("resumeCountry").value=data.country;$("resumeCountry").dispatchEvent(new Event("change",{bubbles:true}))}
    if(typeof data.sector==="string"&&$("resumeSector")){$("resumeSector").value=data.sector;$("resumeSector").dispatchEvent(new Event("change",{bubbles:true}))}
+   const targeting=data.targeting||{};if(typeof targeting.company==="string"&&$("targetCompany")){$("targetCompany").value=targeting.company;$("targetCompany").dispatchEvent(new Event("input",{bubbles:true}))}if(typeof targeting.role==="string"&&$("targetRole")){$("targetRole").value=targeting.role;$("targetRole").dispatchEvent(new Event("input",{bubbles:true}))}
    if(typeof data.template==="string"&&$("template")){const select=$("template");if([...select.options].some(o=>o.value===data.template)){select.value=data.template;select.dispatchEvent(new Event("change",{bubbles:true}))}}
    const editor=data.editor||{};
    if(editor.font&&$("editorFont")){$("editorFont").value=editor.font;$("editorFont").dispatchEvent(new Event("change",{bubbles:true}))}
@@ -361,13 +364,13 @@ function update(){
   }catch(error){setStatus("Could not load your cloud resume: "+(error.message||"Check Firestore setup."))}
   finally{loading=false}
  }
- saveButton.addEventListener("click",()=>{dirty=true;save()});
+ saveButton.addEventListener("click",()=>{dirty=true;revision++;save()});
  ids.forEach(id=>$(id)?.addEventListener("input",schedule));
  ["template","resumeCountry","resumeSector","editorFont","editorAccent","editorScale"].forEach(id=>$(id)?.addEventListener("change",schedule));
  $("editorAccent")?.addEventListener("input",schedule);
  preview.addEventListener("input",schedule);
  firebase.auth().onAuthStateChanged(async next=>{
-  clearTimeout(timer);user=next;dirty=false;
+  clearTimeout(timer);revision++;user=next;dirty=false;
   if(!user){saveButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
   saveButton.disabled=false;setStatus("Loading your saved resume…");await restore();
  });
