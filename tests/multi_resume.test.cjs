@@ -1,0 +1,15 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const app=fs.readFileSync("app.js","utf8");
+const rules=fs.readFileSync("firestore.rules","utf8");
+assert.match(app,/collection\("users"\)\.doc\(uid\)\.collection\("resumes"\)/,"each account must have its own resume collection");
+assert.match(app,/orderBy\("updatedAt","desc"\)\.limit\(30\)/,"resume library must load a bounded, recent list");
+assert.match(app,/id="cloudResumePicker"/,"user must be able to switch saved resumes");
+assert.match(app,/id="newCloudResume"/,"user must be able to create multiple resumes");
+assert.match(app,/id="deleteCloudResume"/,"user must be able to delete a selected resume");
+assert.match(app,/activeResumeId/,"save and restore must target the selected resume");
+assert.match(app,/title:\(picker\.selectedOptions\[0\]/,"resume title must persist");
+assert.match(rules,/allow get, list: if signedInAs\(userId\)/,"only the authenticated owner may list their resumes");
+assert.match(rules,/allow create, update: if signedInAs\(userId\) && validResume\(\)/,"writes must validate owner and document schema");
+assert.match(rules,/allow delete: if signedInAs\(userId\)/,"only the owner may delete their resumes");
+console.log("Multi-resume cloud library and Firestore security regression checks passed.");
