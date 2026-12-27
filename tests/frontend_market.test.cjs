@@ -23,4 +23,6 @@ for(const key of sectorKeys.filter(k=>k!=="general")){
 for(const d of designs)assert(css.includes(".design-"+d.id),`missing CSS design class: ${d.id}`);
 assert(app.includes("revision===savedRevision"),"cloud save must not discard edits made during an in-flight save");
 assert(app.includes('targeting:{company:')&&app.includes('const targeting=data.targeting||{}'),"target company and role must persist");
+assert(app.includes('["targetCompany","targetRole"].forEach(id=>$(id)?.addEventListener("input",schedule))'),"targeting edits must trigger cloud sync");
+assert(app.includes('email:"vemail"')&&app.includes('"email","contact"'),"email must render and sync with the resume");
 console.log("Market design and cloud-sync regression checks passed.");
