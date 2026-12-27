@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+    function validText(value) {
+      return value is string && value.size() <= 12000;
+    }
+    function validResume() {
+      return request.resource.data.keys().hasOnly(['schemaVersion', 'fields', 'template', 'country', 'sector', 'editor', 'updatedAt'])
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.fields is map
+        && request.resource.data.fields.keys().hasOnly(['name', 'role', 'contact', 'summary', 'experience', 'education', 'skills', 'projects'])
+        && validText(request.resource.data.fields.name)
+        && validText(request.resource.data.fields.role)
+        && validText(request.resource.data.fields.contact)
+        && validText(request.resource.data.fields.summary)
+        && validText(request.resource.data.fields.experience)
+        && validText(request.resource.data.fields.education)
+        && validText(request.resource.data.fields.skills)
+        && validText(request.resource.data.fields.projects)
+        && validText(request.resource.data.template)
+        && validText(request.resource.data.country)
+        && validText(request.resource.data.sector)
+        && request.resource.data.editor is map
+        && request.resource.data.editor.keys().hasOnly(['font', 'accent', 'scale'])
+        && validText(request.resource.data.editor.font)
+        && validText(request.resource.data.editor.accent)
+        && validText(request.resource.data.editor.scale)
+        && request.resource.data.updatedAt is timestamp;
+    }
+    match /users/{userId}/resumes/{resumeId} {
+      allow get: if signedInAs(userId) && resumeId == 'default';
+      allow list: if false;
+      allow create, update: if signedInAs(userId) && resumeId == 'default' && validResume();
+      allow delete: if signedInAs(userId) && resumeId == 'default';
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
