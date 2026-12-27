@@ -25,3 +25,5 @@ jobs:
         run: python -m pytest -q
       - name: Check frontend JavaScript syntax
         run: node --check app.js && node --check admin-canva.js
+      - name: Check market design and cloud sync regressions
+        run: node tests/frontend_market.test.cjs
