@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const app=fs.readFileSync("app.js","utf8");
+const html=fs.readFileSync("index.html","utf8");
+const css=fs.readFileSync("styles.css","utf8");
+assert.match(app,/typeof window\.html2pdf!=="function"/,"PDF export must fall back when the PDF library is unavailable");
+assert.match(app,/filename:base\+"\.pdf"/,"PDF export must create a named PDF");
+assert.match(app,/format:paper==="Letter"\?"letter":"a4"/,"PDF export must respect Letter and A4 paper sizes");
+assert.match(app,/pagebreak:\{mode:\["css","legacy"\]/,"PDF export must apply page-break handling");
+assert.match(app,/wrapper\.remove\(\)/,"temporary PDF export DOM must be cleaned up");
+assert.match(html,/html2pdf\.bundle\.min\.js/,"PDF library must be loaded by the page");
+assert.match(css,/@media print\{body \*\{visibility:hidden!important\}/,"browser print fallback must hide the workspace");
+assert.match(css,/#preview,#preview \*\{visibility:visible!important\}/,"browser print fallback must print only the resume");
+assert.match(app,/preview\.addEventListener\("input",schedule\)/,"direct page edits and custom sections must schedule cloud sync");
+assert.match(app,/customSections:JSON\.stringify\(customSections\)/,"custom sections must be included in cloud saves");
+console.log("PDF export and editor persistence regression checks passed.");
