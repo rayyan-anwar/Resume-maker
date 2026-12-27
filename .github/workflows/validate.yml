@@ -29,3 +29,5 @@ jobs:
         run: node tests/frontend_market.test.cjs
       - name: Check PDF export and editor persistence regressions
         run: node tests/export_editor.test.cjs
+      - name: Check multi-resume cloud library security
+        run: node tests/multi_resume.test.cjs
