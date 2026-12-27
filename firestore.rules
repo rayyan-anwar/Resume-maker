@@ -8,8 +8,11 @@ service cloud.firestore {
       return value is string && value.size() <= 12000;
     }
     function validResume() {
-      return request.resource.data.keys().hasOnly(['schemaVersion', 'fields', 'template', 'country', 'sector', 'targeting', 'customSections', 'editor', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['schemaVersion', 'title', 'fields', 'template', 'country', 'sector', 'targeting', 'customSections', 'editor', 'updatedAt'])
         && request.resource.data.schemaVersion == 1
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 80
         && request.resource.data.fields is map
         && request.resource.data.fields.keys().hasOnly(['name', 'role', 'email', 'contact', 'summary', 'experience', 'education', 'skills', 'projects'])
         && validText(request.resource.data.fields.name)
@@ -37,10 +40,9 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp;
     }
     match /users/{userId}/resumes/{resumeId} {
-      allow get: if signedInAs(userId) && resumeId == 'default';
-      allow list: if false;
-      allow create, update: if signedInAs(userId) && resumeId == 'default' && validResume();
-      allow delete: if signedInAs(userId) && resumeId == 'default';
+      allow get, list: if signedInAs(userId);
+      allow create, update: if signedInAs(userId) && validResume();
+      allow delete: if signedInAs(userId);
     }
     match /{document=**} {
       allow read, write: if false;
