@@ -13,7 +13,7 @@ for(const provider of ["openai","gemini","anthropic","openrouter","deepseek","gr
 assert.match(app,/api\/v1\/ai\/google\/authorize/,"Google Cloud OAuth authorization route must be wired");
 assert.match(app,/api\/v1\/ai\/google\/exchange/,"OAuth callback must exchange its one-time code");
 assert.match(app,/api\/v1\/ai\/google\/token/,"Vertex AI access tokens must be fetched from backend");
-assert.match(app,/headers\.Authorization="Bearer "\+model\.key/,"Gemini OpenAI-compatible requests must use Bearer API-key auth");
+assert.match(app,/headers\["x-goog-api-key"\]=model.key/,"Gemini REST media requests must use the provider API-key header");
 assert.match(app,/u\.protocol!=="https:"&&u\.hostname!=="localhost"/,"provider endpoints must require HTTPS except localhost");
 assert.match(app,/sessionStorage\.setItem\("formaGoogleAiSession"/,"Google OAuth session must remain tab-scoped");
 assert.match(backend,/https:\/\/www\.googleapis\.com\/auth\/cloud-platform/,"Google OAuth must request Cloud Platform API access");
