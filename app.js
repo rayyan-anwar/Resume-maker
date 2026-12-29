@@ -299,7 +299,7 @@ function update(){
    if(!project||!id){setModelStatus("Enter your Google Cloud project ID and Vertex AI model ID.");return}
    if(!window.FORMA_AI_AUTH.connected()){window.FORMA_AI_AUTH.startGoogle({type:"chat",name,id,project,location});return}
    const host=location==="global"?"aiplatform.googleapis.com":location+"-aiplatform.googleapis.com";
-   endpoint="https://"+host+"/v1/projects/"+encodeURIComponent(project)+"/locations/"+encodeURIComponent(location)+"/endpoints/openapi/chat/completions";
+   endpoint="https://"+host+"/v1beta1/projects/"+encodeURIComponent(project)+"/locations/"+encodeURIComponent(location)+"/endpoints/openapi/chat/completions";
   }else if(!key){setModelStatus("Enter the API key from your provider account.");return}
   if(!name||!id||!endpoint){setModelStatus("Enter model name, model ID and endpoint.");return}
   try{const u=new URL(endpoint);if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){setModelStatus("Use a valid HTTPS endpoint (localhost is allowed for testing).");return}
