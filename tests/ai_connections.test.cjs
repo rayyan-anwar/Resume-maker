@@ -9,7 +9,8 @@ for(const provider of ["openai","gemini","anthropic","openrouter","deepseek","gr
 for(const id of ["chatModelProvider","chatModelAuthMethod","chatGoogleProject","chatGoogleLocation","connectGoogleCloud","modelProvider","modelAuthMethod","connectGoogleCloudMedia"]) {
  assert.ok(html.includes('id="'+id+'"'),"missing provider control: "+id);
 }
-assert.match(app,/model.provider==="gemini"\)headers.Authorization="Bearer "\+model.key/,"Gemini OpenAI-compatible requests must use Bearer API-key auth");
+assert.match(app,/model.provider==="gemini"\)headers\["x-goog-api-key"\]=model.key/,"Gemini REST media requests must use the provider API-key header");
+assert.match(app,/inline\?\.data/,"Gemini inline image bytes must render as a data URL");
 assert.match(app,/u\.protocol!=="https:"&&u\.hostname!=="localhost"/,"provider endpoints must require HTTPS except localhost");
 assert.match(app,/anthropic-dangerous-direct-browser-access/,"Anthropic browser API requests need explicit browser access header");
 assert.match(app,/FORMA_AI_AUTH\.accessToken\(\)/,"Google OAuth token must be fetched for provider calls");
