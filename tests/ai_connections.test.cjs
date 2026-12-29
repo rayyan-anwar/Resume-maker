@@ -13,6 +13,7 @@ assert.match(app,/model.provider==="gemini"\)headers.Authorization="Bearer "\+mo
 assert.match(app,/u\.protocol!=="https:"&&u\.hostname!=="localhost"/,"provider endpoints must require HTTPS except localhost");
 assert.match(app,/anthropic-dangerous-direct-browser-access/,"Anthropic browser API requests need explicit browser access header");
 assert.match(app,/FORMA_AI_AUTH\.accessToken\(\)/,"Google OAuth token must be fetched for provider calls");
+assert.match(app,/v1beta1\/projects\//,"Vertex AI chat must use the documented OpenAI-compatible REST endpoint");
 assert.match(app,/startGoogle\(pending\)/,"Google Cloud OAuth flow must be wired");
 assert.match(backend,/https:\/\/www\.googleapis\.com\/auth\/cloud-platform/,"OAuth must request Google Cloud API scope");
 assert.match(backend,/ai_google_tokens/,"Google tokens must be stored encrypted server-side");
