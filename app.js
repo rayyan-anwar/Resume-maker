@@ -73,47 +73,65 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
 })();
 
 
-/* User-supplied model connector: credentials remain in memory for this tab only. */
+/* Shared provider presets and short-lived Google Cloud OAuth session. */
 (function(){
- const byId=id=>document.getElementById(id);
- const connect=byId("connectModel"),generate=byId("generateMedia");
+ const apiBase=(window.FORMA_CONFIG&&window.FORMA_CONFIG.apiBase)||"https://forma-resume-api.onrender.com";
+ let sessionToken="";try{sessionToken=sessionStorage.getItem("formaGoogleAiSession")||""}catch(e){}
+ let ready=Promise.resolve();
+ const params=new URLSearchParams(location.search),code=params.get("ai_google_code");
+ if(code){
+  ready=fetch(apiBase+"/api/v1/ai/google/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})})
+   .then(r=>r.ok?r.json():r.json().then(x=>{throw Error(x.detail||"Google Cloud connection failed")}))
+   .then(data=>{sessionToken=data.session_token;try{sessionStorage.setItem("formaGoogleAiSession",sessionToken)}catch(e){};history.replaceState(null,"",location.pathname+location.hash)})
+   .catch(error=>{console.error("FORMA Google OAuth:",error);history.replaceState(null,"",location.pathname+location.hash);window.FORMA_GOOGLE_OAUTH_ERROR=error.message});
+ }
+ window.FORMA_AI_AUTH={
+  ready,
+  startGoogle(pending){try{sessionStorage.setItem("formaGoogleAiPending",JSON.stringify(pending||{}))}catch(e){};location.href=apiBase+"/api/v1/ai/google/authorize"},
+  async accessToken(){await ready;if(!sessionToken)throw Error("Sign in with Google Cloud first.");const r=await fetch(apiBase+"/api/v1/ai/google/token",{headers:{Authorization:"Bearer "+sessionToken}});const d=await r.json();if(!r.ok)throw Error(d.detail||"Could not refresh Google Cloud access.");return d.access_token},
+  connected(){return Boolean(sessionToken)}
+ };
+})();
+/* Separate image/video model connections. API keys remain in tab memory only. */
+(function(){
+ const byId=id=>document.getElementById(id),connect=byId("connectModel"),generate=byId("generateMedia");
  if(!connect||!generate)return;
- let connected=null,connectedByType={image:null,video:null};
+ let connectedByType={image:null,video:null};
  const status=byId("modelConnectionStatus"),genStatus=byId("generationStatus"),list=byId("modelList"),output=byId("generatedMedia");
+ const presets={openai:"https://api.openai.com/v1/images/generations",gemini:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",custom:""};
+ function updateEndpoint(){const p=byId("modelProvider").value,t=byId("modelType").value;byId("modelEndpoint").value=p==="openai"?(t==="image"?presets.openai:""):p==="gemini"?presets.gemini:presets.custom}
+ byId("modelProvider")?.addEventListener("change",updateEndpoint);byId("modelType")?.addEventListener("change",updateEndpoint);
+ byId("connectGoogleCloudMedia")?.addEventListener("click",()=>window.FORMA_AI_AUTH.startGoogle({type:"media"}));
+ window.FORMA_AI_AUTH.ready.then(()=>{if(window.FORMA_AI_AUTH.connected())status.textContent="Google Cloud OAuth available for Vertex AI endpoints."});
  connect.addEventListener("click",()=>{
-  const name=byId("modelName").value.trim(),model=byId("modelId").value.trim(),type=byId("modelType").value,endpoint=byId("modelEndpoint").value.trim(),key=byId("modelKey").value.trim();
-  if(!name||!model||!endpoint){status.textContent="Enter a model name, model ID and valid endpoint.";return}
-  try{const u=new URL(endpoint);if(!["https:","http:"].includes(u.protocol))throw new Error();}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
-  connected={name,model,type,endpoint,key};connectedByType[type]=connected;
-  status.textContent=(type==="image"?"Image":"Video")+" model connected in this tab: "+name;
+  const name=byId("modelName").value.trim(),model=byId("modelId").value.trim(),type=byId("modelType").value,endpoint=byId("modelEndpoint").value.trim(),key=byId("modelKey").value.trim(),provider=byId("modelProvider").value,auth=byId("modelAuthMethod").value;
+  if(!name||!model||!endpoint){status.textContent="Enter a model name, model ID and endpoint.";return}
+  if(auth==="api_key"&&!key){status.textContent="Enter the provider API key.";return}
+  try{const u=new URL(endpoint.replace("{model}",encodeURIComponent(model)));if(!["https:","http:"].includes(u.protocol))throw Error()}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
+  connectedByType[type]={name,model,type,endpoint:endpoint.replace("{model}",encodeURIComponent(model)),key,provider,auth};
+  status.textContent=(type==="image"?"Image":"Video")+" model added for this tab: "+name;
   list.textContent=["image","video"].map(kind=>connectedByType[kind]?(kind.toUpperCase()+" · "+connectedByType[kind].name+" · "+connectedByType[kind].model):kind.toUpperCase()+" · Not connected").join("  |  ");
-  generate.disabled=false;output.replaceChildren();genStatus.textContent=type.toUpperCase()+" model ready. Switch type to configure the other model independently.";
+  generate.disabled=false;output.replaceChildren();genStatus.textContent=type.toUpperCase()+" model ready. Configure the other type separately.";
  });
  generate.addEventListener("click",async()=>{
-  connected=connectedByType[byId("modelType").value];if(!connected){genStatus.textContent="Connect a separate "+byId("modelType").value+" model first.";return}
+  const model=connectedByType[byId("modelType").value];if(!model){genStatus.textContent="Connect a separate "+byId("modelType").value+" model first.";return}
   const prompt=byId("generationPrompt").value.trim();if(!prompt){genStatus.textContent="Enter a prompt first.";return}
   generate.disabled=true;genStatus.textContent="Sending request…";output.replaceChildren();
   try{
-   const headers={"Content-Type":"application/json"};if(connected.key)headers.Authorization="Bearer "+connected.key;
-   const requestTemplate=byId("modelRequestTemplate").value.trim();
-   let body;
-   if(requestTemplate){try{body=JSON.parse(requestTemplate);const applyPlaceholders=value=>{if(Array.isArray(value))return value.map(applyPlaceholders);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,applyPlaceholders(v)]));if(value==="{{model}}")return connected.model;if(value==="{{prompt}}")return prompt;if(typeof value==="string")return value.replaceAll("{{model}}",connected.model).replaceAll("{{prompt}}",prompt);return value};body=applyPlaceholders(body)}catch(e){throw new Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders as JSON string values.")}}
-   else body=connected.type==="image"?{model:connected.model,prompt,n:1,size:"1024x1024"}:{model:connected.model,prompt};
-   const response=await fetch(connected.endpoint,{method:"POST",headers,body:JSON.stringify(body)});
-   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error("Provider returned a non-JSON response ("+response.status+").")}
-   if(!response.ok)throw new Error(data.error?.message||data.message||("Provider request failed: HTTP "+response.status));
-   const responsePath=byId("modelResponsePath").value.trim();
-   let candidate;
-   if(responsePath){candidate=responsePath.replace(/\[(\d+)\]/g,".$1").split(".").reduce((value,key)=>value?.[key],data)}
-   else candidate=data.data?.[0]?.url||data.video_url||data.output_url||data.url||data.output?.[0]||data.output;
-   const b64=data.data?.[0]?.b64_json;
-   let url=typeof candidate==="string"?candidate:"";
-   if(b64&&connected.type==="image")url="data:image/png;base64,"+b64;
-   if(!url)throw new Error("Request succeeded, but no media URL was found. Adapt the endpoint response to return url, video_url, output_url, output, or data[0].url.");
-   const media=connected.type==="video"?document.createElement("video"):document.createElement("img");
-   media.controls=connected.type==="video";media.src=url;media.alt=connected.type==="image"?"Generated image":"Generated video";if(connected.type==="video")media.playsInline=true;
-   output.append(media);genStatus.textContent="Generation response received.";
-  }catch(error){genStatus.textContent=error.message+" Check endpoint CORS, model access and provider request format."}
+   const headers={"Content-Type":"application/json"};
+   if(model.auth==="google_oauth")headers.Authorization="Bearer "+await window.FORMA_AI_AUTH.accessToken();
+   else if(model.provider==="gemini")headers["x-goog-api-key"]=model.key;
+   else headers.Authorization="Bearer "+model.key;
+   const requestTemplate=byId("modelRequestTemplate").value.trim();let body;
+   if(requestTemplate){try{body=JSON.parse(requestTemplate);const apply=value=>{if(Array.isArray(value))return value.map(apply);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,apply(v)]));if(value==="{{model}}")return model.model;if(value==="{{prompt}}")return prompt;if(typeof value==="string")return value.replaceAll("{{model}}",model.model).replaceAll("{{prompt}}",prompt);return value};body=apply(body)}catch(e){throw Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders.")}}
+   else body=model.provider==="gemini"?{contents:[{parts:[{text:prompt}]}]}:model.type==="image"?{model:model.model,prompt,n:1,size:"1024x1024"}:{model:model.model,prompt};
+   const response=await fetch(model.endpoint,{method:"POST",headers,body:JSON.stringify(body)}),raw=await response.text();let data;try{data=JSON.parse(raw)}catch(e){throw Error("Provider returned non-JSON (HTTP "+response.status+").")}
+   if(!response.ok)throw Error(data.error?.message||data.message||("Provider request failed: HTTP "+response.status));
+   const path=byId("modelResponsePath").value.trim();let candidate=path?path.replace(/\[(\d+)\]/g,".$1").split(".").reduce((v,k)=>v?.[k],data):data.data?.[0]?.url||data.video_url||data.output_url||data.url||data.output?.[0]||data.output;
+   const b64=data.data?.[0]?.b64_json;let url=typeof candidate==="string"?candidate:"";if(b64&&model.type==="image")url="data:image/png;base64,"+b64;
+   if(!url)throw Error("Request succeeded but no media URL was found. Set the response URL path for this provider.");
+   const media=document.createElement(model.type==="video"?"video":"img");media.controls=model.type==="video";media.src=url;media.alt=model.type==="image"?"Generated image":"Generated video";if(model.type==="video")media.playsInline=true;output.append(media);genStatus.textContent="Generation response received.";
+  }catch(error){genStatus.textContent=error.message+" Check provider access, endpoint, model and request format."}
   finally{generate.disabled=false}
  });
 })();
