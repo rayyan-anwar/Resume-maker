@@ -79,6 +79,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  let sessionToken="";try{sessionToken=sessionStorage.getItem("formaGoogleAiSession")||""}catch(e){}
  let ready=Promise.resolve();
  const params=new URLSearchParams(location.search),code=params.get("ai_google_code");
+ if(params.get("ai_google")==="error")window.FORMA_GOOGLE_OAUTH_ERROR="Google Cloud authorization was cancelled or rejected.";
  if(code){
   ready=fetch(apiBase+"/api/v1/ai/google/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})})
    .then(r=>r.ok?r.json():r.json().then(x=>{throw Error(x.detail||"Google Cloud connection failed")}))
@@ -87,7 +88,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  }
  window.FORMA_AI_AUTH={
   ready,
-  startGoogle(pending){try{sessionStorage.setItem("formaGoogleAiPending",JSON.stringify(pending||{}))}catch(e){};location.href=apiBase+"/api/v1/ai/google/authorize"},
+  async startGoogle(pending){try{sessionStorage.setItem("formaGoogleAiPending",JSON.stringify(pending||{}))}catch(e){};try{const r=await fetch(apiBase+"/api/v1/ai/google/status"),d=await r.json();if(!r.ok||!d.configured){const message="Google Cloud OAuth is not configured on the FORMA backend yet. Add its OAuth client ID, secret, redirect URL and encryption key in Render.";window.FORMA_GOOGLE_OAUTH_ERROR=message;["chatModelStatus","modelConnectionStatus"].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=message});return}}catch(e){window.FORMA_GOOGLE_OAUTH_ERROR="FORMA backend is unavailable. Try again when it is online.";return}location.href=apiBase+"/api/v1/ai/google/authorize"},
   async accessToken(){await ready;if(!sessionToken)throw Error("Sign in with Google Cloud first.");const r=await fetch(apiBase+"/api/v1/ai/google/token",{headers:{Authorization:"Bearer "+sessionToken}});const d=await r.json();if(!r.ok)throw Error(d.detail||"Could not refresh Google Cloud access.");return d.access_token},
   connected(){return Boolean(sessionToken)}
  };
@@ -100,7 +101,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  const status=byId("modelConnectionStatus"),genStatus=byId("generationStatus"),list=byId("modelList"),output=byId("generatedMedia");
  const presets={openai:"https://api.openai.com/v1/images/generations",gemini:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",custom:""};
  function updateEndpoint(){const p=byId("modelProvider").value,t=byId("modelType").value;byId("modelEndpoint").value=p==="openai"?(t==="image"?presets.openai:""):p==="gemini"?presets.gemini:presets.custom}
- byId("modelProvider")?.addEventListener("change",updateEndpoint);byId("modelType")?.addEventListener("change",updateEndpoint);
+ byId("modelProvider")?.addEventListener("change",updateEndpoint);byId("modelType")?.addEventListener("change",updateEndpoint);updateEndpoint();
  byId("connectGoogleCloudMedia")?.addEventListener("click",()=>window.FORMA_AI_AUTH.startGoogle({type:"media"}));
  window.FORMA_AI_AUTH.ready.then(()=>{if(window.FORMA_AI_AUTH.connected())status.textContent="Google Cloud OAuth available for Vertex AI endpoints."});
  connect.addEventListener("click",()=>{
@@ -287,6 +288,7 @@ function update(){
   custom:{name:"Custom model",id:"",endpoint:""}
  };
  function applyChatPreset(){const p=$("chatModelProvider").value;if(p==="google-cloud"){$("chatModelAuthMethod").value="google_oauth";$("chatModelEndpoint").value="";$("chatModelName").value="Google Cloud Vertex AI";$("chatModelId").placeholder="e.g. google/gemini-2.5-flash";return}const x=chatPresets[p];if(x){$("chatModelName").value=x.name;$("chatModelId").value=x.id;$("chatModelEndpoint").value=x.endpoint;$("chatModelAuthMethod").value="api_key"}}
+ applyChatPreset();
  $("chatModelProvider")?.addEventListener("change",applyChatPreset);
  $("chatModelAuthMethod")?.addEventListener("change",()=>{if($("chatModelAuthMethod").value==="google_oauth"){$("chatModelProvider").value="google-cloud";applyChatPreset()}});
  async function connectModel(){
