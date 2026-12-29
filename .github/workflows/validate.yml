@@ -31,3 +31,5 @@ jobs:
         run: node tests/export_editor.test.cjs
       - name: Check multi-resume cloud library security
         run: node tests/multi_resume.test.cjs
+      - name: Check AI provider connections and auth security
+        run: node tests/ai_connections.test.cjs
