@@ -313,7 +313,7 @@ function update(){
   try{
    const headers={"Content-Type":"application/json"};let payload;
    if(model.auth==="google_oauth")headers.Authorization="Bearer "+await window.FORMA_AI_AUTH.accessToken();
-   else if(model.provider==="gemini")headers["x-goog-api-key"]=model.key;
+   else if(model.provider==="gemini")headers.Authorization="Bearer "+model.key;
    else if(model.provider==="anthropic"){headers["x-api-key"]=model.key;headers["anthropic-version"]="2023-06-01";headers["anthropic-dangerous-direct-browser-access"]="true"}
    else headers.Authorization="Bearer "+model.key;
    if(model.provider==="anthropic"){const system=history.filter(m=>m.role==="system").map(m=>m.content).join("\n");payload={model:model.id,max_tokens:4096,messages:history.filter(m=>m.role!=="system"),...(system?{system}:{})}}
