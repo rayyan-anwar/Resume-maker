@@ -264,6 +264,11 @@ def _issue_google_ai_session(sid: str) -> str:
     payload = base64.urlsafe_b64encode(json.dumps({"sid": sid, "expires_at": int(time.time()) + 3600}, separators=(",", ":")).encode()).decode().rstrip("=")
     return _sign(payload)
 
+@app.get("/api/v1/ai/google/status")
+def google_ai_status():
+    cfg = _google_ai_config()
+    return {"configured": all(cfg.values()) and bool(_config()["CANVA_SESSION_SECRET"]), "provider": "Google Cloud Vertex AI", "scope": "https://www.googleapis.com/auth/cloud-platform"}
+
 @app.get("/api/v1/ai/google/authorize")
 def google_ai_authorize(request: Request, response: Response):
     cfg = _google_ai_config()
