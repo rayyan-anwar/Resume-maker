@@ -33,3 +33,5 @@ jobs:
         run: node tests/multi_resume.test.cjs
       - name: Check AI provider connections and auth security
         run: node tests/ai_connections.test.cjs
+      - name: Check AI provider and OAuth regression cases
+        run: node tests/ai_connectors.test.cjs
