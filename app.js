@@ -110,6 +110,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   if(auth==="api_key"&&!key){status.textContent="Enter the provider API key.";return}
   try{const u=new URL(endpoint.replace("{model}",encodeURIComponent(model)));if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
   connectedByType[type]={name,model,type,endpoint:endpoint.replace("{model}",encodeURIComponent(model)),key,provider,auth};
+  if(byId("modelKey"))byId("modelKey").value="";
   status.textContent=(type==="image"?"Image":"Video")+" model added for this tab: "+name;
   list.textContent=["image","video"].map(kind=>connectedByType[kind]?(kind.toUpperCase()+" · "+connectedByType[kind].name+" · "+connectedByType[kind].model):kind.toUpperCase()+" · Not connected").join("  |  ");
   generate.disabled=false;output.replaceChildren();genStatus.textContent=type.toUpperCase()+" model ready. Configure the other type separately.";
@@ -121,7 +122,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   try{
    const headers={"Content-Type":"application/json"};
    if(model.auth==="google_oauth")headers.Authorization="Bearer "+await window.FORMA_AI_AUTH.accessToken();
-   else if(model.provider==="gemini")headers.Authorization="Bearer "+model.key;
+   else if(model.provider==="gemini")headers["x-goog-api-key"]=model.key;
    else headers.Authorization="Bearer "+model.key;
    const requestTemplate=byId("modelRequestTemplate").value.trim();let body;
    if(requestTemplate){try{body=JSON.parse(requestTemplate);const applyPlaceholders=value=>{if(Array.isArray(value))return value.map(applyPlaceholders);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,applyPlaceholders(v)]));if(value==="{{model}}")return model.model;if(value==="{{prompt}}")return prompt;if(typeof value==="string")return value.replaceAll("{{model}}",model.model).replaceAll("{{prompt}}",prompt);return value};body=applyPlaceholders(body)}catch(e){throw Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders.")}}
@@ -129,7 +130,8 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
    const response=await fetch(model.endpoint,{method:"POST",headers,body:JSON.stringify(body)}),raw=await response.text();let data;try{data=JSON.parse(raw)}catch(e){throw Error("Provider returned non-JSON (HTTP "+response.status+").")}
    if(!response.ok)throw Error(data.error?.message||data.message||("Provider request failed: HTTP "+response.status));
    const path=byId("modelResponsePath").value.trim();let candidate=path?path.replace(/\[(\d+)\]/g,".$1").split(".").reduce((v,k)=>v?.[k],data):data.data?.[0]?.url||data.video_url||data.output_url||data.url||data.output?.[0]||data.output;
-   const b64=data.data?.[0]?.b64_json;let url=typeof candidate==="string"?candidate:"";if(b64&&model.type==="image")url="data:image/png;base64,"+b64;
+   const inline=data.candidates?.[0]?.content?.parts?.find(part=>part.inlineData)?.inlineData;
+   const b64=data.data?.[0]?.b64_json;let url=typeof candidate==="string"?candidate:"";if(inline?.data&&model.type==="image")url="data:"+(inline.mimeType||"image/png")+";base64,"+inline.data;else if(b64&&model.type==="image")url="data:image/png;base64,"+b64;
    if(!url)throw Error("Request succeeded but no media URL was found. Set the response URL path for this provider.");
    const media=document.createElement(model.type==="video"?"video":"img");media.controls=model.type==="video";media.src=url;media.alt=model.type==="image"?"Generated image":"Generated video";if(model.type==="video")media.playsInline=true;output.append(media);genStatus.textContent="Generation response received.";
   }catch(error){genStatus.textContent=error.message+" Check provider access, endpoint, model and request format."}
@@ -303,7 +305,7 @@ function update(){
   }else if(!key){setModelStatus("Enter the API key from your provider account.");return}
   if(!name||!id||!endpoint){setModelStatus("Enter model name, model ID and endpoint.");return}
   try{const u=new URL(endpoint);if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){setModelStatus("Use a valid HTTPS endpoint (localhost is allowed for testing).");return}
-  model={name,id,endpoint,key,provider,auth};$("chatModelLabel").textContent=name+" · "+id;$("chatConnectionLabel").textContent=auth==="google_oauth"?"Google Cloud Vertex AI · OAuth":"Connected in this browser tab";setModelStatus(auth==="google_oauth"?"Google Cloud authorized. Vertex AI requests use short-lived OAuth tokens.":"Provider configured. API key remains in this tab's memory.");$("chatModelToggle").textContent="Change model";panel.hidden=true;send.disabled=false;
+  model={name,id,endpoint,key,provider,auth};$("chatModelKey").value="";$("chatModelLabel").textContent=name+" · "+id;$("chatConnectionLabel").textContent=auth==="google_oauth"?"Google Cloud Vertex AI · OAuth":"Connected in this browser tab";setModelStatus(auth==="google_oauth"?"Google Cloud authorized. Vertex AI requests use short-lived OAuth tokens.":"Provider configured. API key remains in this tab's memory.");$("chatModelToggle").textContent="Change model";panel.hidden=true;send.disabled=false;
  }
  async function sendMessage(){
   const content=promptEl.value.trim();if(!content||busy)return;if(!model){panel.hidden=false;setModelStatus("Connect a model before sending messages.");return}
