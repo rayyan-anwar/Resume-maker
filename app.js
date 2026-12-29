@@ -276,23 +276,61 @@ function update(){
  function loadConversation(id){saveActiveConversation();const c=conversations.find(x=>x.id===id);if(!c)return;activeConversationId=id;history=c.messages.map(m=>({...m}));messagesEl.replaceChildren();history.forEach(m=>addMessage(m.role,m.content));renderHistoryList()}
  function newConversation(){saveActiveConversation();history=[];activeConversationId=null;messagesEl.replaceChildren();const w=document.createElement("div");w.className="chat-welcome";w.innerHTML='<div class="chat-welcome-mark">✳</div><h3>What would you like to work on?</h3><p>Ask a question, explore an idea, or get help with your resume and career documents.</p><div class="chat-suggestions"><button type="button" data-chat-prompt="Review my resume and suggest improvements.">Improve my resume</button><button type="button" data-chat-prompt="Help me prepare for a technical interview.">Prepare for an interview</button><button type="button" data-chat-prompt="Write a tailored cover letter for a job application.">Draft a cover letter</button></div>';messagesEl.append(w);renderHistoryList()}
  function setModelStatus(text){$("chatModelStatus").textContent=text}
- function connectModel(){const name=$("chatModelName").value.trim(),id=$("chatModelId").value.trim(),endpoint=$("chatModelEndpoint").value.trim(),key=$("chatModelKey").value.trim();if(!name||!id||!endpoint){setModelStatus("Enter model name, model ID and endpoint.");return}try{const u=new URL(endpoint);if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){setModelStatus("Use a valid HTTPS endpoint (localhost is allowed for testing).");return}model={name,id,endpoint,key};$("chatModelLabel").textContent=name+" · "+id;$("chatConnectionLabel").textContent="Connected in this browser tab";setModelStatus("Connected. Credentials are held in memory only.");$("chatModelToggle").textContent="Change model";$("chatModelPanel").hidden=true;send.disabled=false}
- async function sendMessage(){const content=promptEl.value.trim();if(!content||busy)return;if(!model){panel.hidden=false;setModelStatus("Connect a model before sending messages.");return}promptEl.value="";promptEl.style.height="auto";if(!activeConversationId)activeConversationId=String(Date.now());history.push({role:"user",content});addMessage("user",content);const output=addMessage("assistant","");setBusy(true);controller=new AbortController();let full="";
- try{
-  const response=await fetch(model.endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(model.key?{Authorization:"Bearer "+model.key}:{})},body:JSON.stringify({model:model.id,messages:history,stream:true}),signal:controller.signal});
-  if(!response.ok){const detail=await response.text();throw Error("HTTP "+response.status+": "+detail.slice(0,350))}
-  const ct=response.headers.get("content-type")||"";
-  if(response.body&&ct.includes("text/event-stream")){const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";for(const line of lines){const s=line.trim();if(!s.startsWith("data:"))continue;const payload=s.slice(5).trim();if(payload==="[DONE]")continue;let packet;try{packet=JSON.parse(payload)}catch(e){continue}const token=packet.choices?.[0]?.delta?.content??packet.choices?.[0]?.message?.content??"";if(typeof token==="string"&&token){full+=token;output.innerHTML=format(full);scrollBottom()}}}}
-  else {const data=await response.json();full=data.choices?.[0]?.message?.content||data.output_text||data.response||data.message||"";if(!full)throw Error("No assistant text found in provider response.");output.innerHTML=format(full)}
-  if(!full)throw Error("The endpoint returned no response text. Check that it supports OpenAI-compatible chat completions.");
-  history.push({role:"assistant",content:full});saveActiveConversation();
- }catch(e){if(e.name==="AbortError"){output.innerHTML=format(full||"Generation stopped.");if(full){history.push({role:"assistant",content:full});saveActiveConversation()}}else{output.textContent="Could not get a response: "+e.message+" Check the endpoint, API key, CORS policy and provider compatibility.";history.pop()}}
- finally{controller=null;setBusy(false);promptEl.focus()}
+ const chatPresets={
+  openai:{name:"OpenAI",id:"gpt-4o-mini",endpoint:"https://api.openai.com/v1/chat/completions"},
+  gemini:{name:"Google Gemini",id:"gemini-2.5-flash",endpoint:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"},
+  anthropic:{name:"Anthropic Claude",id:"claude-3-7-sonnet-latest",endpoint:"https://api.anthropic.com/v1/messages"},
+  openrouter:{name:"OpenRouter",id:"openai/gpt-4o-mini",endpoint:"https://openrouter.ai/api/v1/chat/completions"},
+  deepseek:{name:"DeepSeek",id:"deepseek-chat",endpoint:"https://api.deepseek.com/chat/completions"},
+  groq:{name:"Groq",id:"llama-3.3-70b-versatile",endpoint:"https://api.groq.com/openai/v1/chat/completions"},
+  mistral:{name:"Mistral",id:"mistral-small-latest",endpoint:"https://api.mistral.ai/v1/chat/completions"},
+  custom:{name:"Custom model",id:"",endpoint:""}
+ };
+ function applyChatPreset(){const p=$("chatModelProvider").value;if(p==="google-cloud"){$("chatModelAuthMethod").value="google_oauth";$("chatModelEndpoint").value="";$("chatModelName").value="Google Cloud Vertex AI";$("chatModelId").placeholder="e.g. google/gemini-2.5-flash";return}const x=chatPresets[p];if(x){$("chatModelName").value=x.name;$("chatModelId").value=x.id;$("chatModelEndpoint").value=x.endpoint;$("chatModelAuthMethod").value="api_key"}}
+ $("chatModelProvider")?.addEventListener("change",applyChatPreset);
+ $("chatModelAuthMethod")?.addEventListener("change",()=>{if($("chatModelAuthMethod").value==="google_oauth"){$("chatModelProvider").value="google-cloud";applyChatPreset()}});
+ async function connectModel(){
+  const provider=$("chatModelProvider").value,auth=$("chatModelAuthMethod").value,name=$("chatModelName").value.trim(),id=$("chatModelId").value.trim(),key=$("chatModelKey").value.trim();
+  let endpoint=$("chatModelEndpoint").value.trim();
+  if(provider==="google-cloud"||auth==="google_oauth"){
+   const project=$("chatGoogleProject").value.trim(),location=$("chatGoogleLocation").value.trim()||"global";
+   if(!project||!id){setModelStatus("Enter your Google Cloud project ID and Vertex AI model ID.");return}
+   if(!window.FORMA_AI_AUTH.connected()){window.FORMA_AI_AUTH.startGoogle({type:"chat",name,id,project,location});return}
+   const host=location==="global"?"aiplatform.googleapis.com":location+"-aiplatform.googleapis.com";
+   endpoint="https://"+host+"/v1/projects/"+encodeURIComponent(project)+"/locations/"+encodeURIComponent(location)+"/endpoints/openapi/chat/completions";
+  }else if(!key){setModelStatus("Enter the API key from your provider account.");return}
+  if(!name||!id||!endpoint){setModelStatus("Enter model name, model ID and endpoint.");return}
+  try{const u=new URL(endpoint);if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){setModelStatus("Use a valid HTTPS endpoint (localhost is allowed for testing).");return}
+  model={name,id,endpoint,key,provider,auth};$("chatModelLabel").textContent=name+" · "+id;$("chatConnectionLabel").textContent=auth==="google_oauth"?"Google Cloud Vertex AI · OAuth":"Connected in this browser tab";setModelStatus(auth==="google_oauth"?"Google Cloud authorized. Vertex AI requests use short-lived OAuth tokens.":"Provider configured. API key remains in this tab's memory.");$("chatModelToggle").textContent="Change model";panel.hidden=true;send.disabled=false;
+ }
+ async function sendMessage(){
+  const content=promptEl.value.trim();if(!content||busy)return;if(!model){panel.hidden=false;setModelStatus("Connect a model before sending messages.");return}
+  promptEl.value="";promptEl.style.height="auto";if(!activeConversationId)activeConversationId=String(Date.now());history.push({role:"user",content});addMessage("user",content);const output=addMessage("assistant","");setBusy(true);controller=new AbortController();let full="";
+  try{
+   const headers={"Content-Type":"application/json"};let payload;
+   if(model.auth==="google_oauth")headers.Authorization="Bearer "+await window.FORMA_AI_AUTH.accessToken();
+   else if(model.provider==="gemini")headers["x-goog-api-key"]=model.key;
+   else if(model.provider==="anthropic"){headers["x-api-key"]=model.key;headers["anthropic-version"]="2023-06-01";headers["anthropic-dangerous-direct-browser-access"]="true"}
+   else headers.Authorization="Bearer "+model.key;
+   if(model.provider==="anthropic"){const system=history.filter(m=>m.role==="system").map(m=>m.content).join("\n");payload={model:model.id,max_tokens:4096,messages:history.filter(m=>m.role!=="system"),...(system?{system}:{})}}
+   else payload={model:model.id,messages:history,stream:true};
+   const response=await fetch(model.endpoint,{method:"POST",headers,body:JSON.stringify(payload),signal:controller.signal});
+   if(!response.ok){const detail=await response.text();throw Error("HTTP "+response.status+": "+detail.slice(0,350))}
+   if(model.provider==="anthropic"){const data=await response.json();full=(data.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\n")}
+   else{
+    const ct=response.headers.get("content-type")||"";
+    if(response.body&&ct.includes("text/event-stream")){const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";for(const line of lines){const lineText=line.trim();if(!lineText.startsWith("data:"))continue;const packetText=lineText.slice(5).trim();if(packetText==="[DONE]")continue;let packet;try{packet=JSON.parse(packetText)}catch(e){continue}const token=packet.choices?.[0]?.delta?.content??packet.choices?.[0]?.message?.content??"";if(typeof token==="string"&&token){full+=token;output.innerHTML=format(full);scrollBottom()}}}}
+    else{const data=await response.json();full=data.choices?.[0]?.message?.content||data.output_text||data.response||data.message||""}
+   }
+   if(!full)throw Error("Provider returned no assistant text. Check model access and endpoint compatibility.");output.innerHTML=format(full);history.push({role:"assistant",content:full});saveActiveConversation();
+  }catch(e){if(e.name==="AbortError"){output.innerHTML=format(full||"Generation stopped.");if(full){history.push({role:"assistant",content:full});saveActiveConversation()}}else{output.textContent="Could not get a response: "+e.message+" Check provider credentials, model access and endpoint compatibility.";history.pop()}}
+  finally{controller=null;setBusy(false);promptEl.focus()}
  }
  $("openChatModel")?.addEventListener("click",()=>{panel.hidden=false;$("chatModelName").focus()});
  $("chatModelToggle")?.addEventListener("click",()=>{panel.hidden=!panel.hidden});
  $("closeChatModel")?.addEventListener("click",()=>panel.hidden=true);
  $("saveChatModel")?.addEventListener("click",connectModel);
+ $("connectGoogleCloud")?.addEventListener("click",()=>{const name=$("chatModelName").value.trim()||"Google Cloud Vertex AI",id=$("chatModelId").value.trim(),project=$("chatGoogleProject").value.trim(),location=$("chatGoogleLocation").value.trim()||"global";if(!id||!project){setModelStatus("Enter a Vertex AI model ID and Google Cloud project ID first.");return}window.FORMA_AI_AUTH.startGoogle({type:"chat",name,id,project,location})});
  send.addEventListener("click",sendMessage);
  stop.addEventListener("click",()=>controller?.abort());
  promptEl.addEventListener("input",()=>{promptEl.style.height="auto";promptEl.style.height=Math.min(promptEl.scrollHeight,180)+"px"});
@@ -300,6 +338,7 @@ function update(){
  $("newChat")?.addEventListener("click",newConversation);
  $("clearChatHistory")?.addEventListener("click",()=>{if(!confirm("Delete all locally saved chat conversations from this browser?"))return;conversations=[];history=[];activeConversationId=null;persistConversations();messagesEl.replaceChildren();newConversation()});
  renderHistoryList();
+ window.FORMA_AI_AUTH.ready.then(()=>{let pending=null;try{pending=JSON.parse(sessionStorage.getItem("formaGoogleAiPending")||"null")}catch(e){};if(pending&&pending.type==="chat"&&window.FORMA_AI_AUTH.connected()){$("chatModelProvider").value="google-cloud";$("chatModelAuthMethod").value="google_oauth";$("chatModelName").value=pending.name||"Google Cloud Vertex AI";$("chatModelId").value=pending.id||"google/gemini-2.5-flash";$("chatGoogleProject").value=pending.project||"";$("chatGoogleLocation").value=pending.location||"global";try{sessionStorage.removeItem("formaGoogleAiPending")}catch(e){};connectModel()}else if(window.FORMA_GOOGLE_OAUTH_ERROR)setModelStatus(window.FORMA_GOOGLE_OAUTH_ERROR)});
  messagesEl.addEventListener("click",e=>{const b=e.target.closest("[data-chat-prompt]");if(b){promptEl.value=b.dataset.chatPrompt;promptEl.focus();promptEl.dispatchEvent(new Event("input"))}});
  $("chatSuggestions")?.addEventListener("click",()=>{});
  document.querySelectorAll("[data-chat-prompt]").forEach(b=>b.addEventListener("click",()=>{promptEl.value=b.dataset.chatPrompt;promptEl.focus();promptEl.dispatchEvent(new Event("input"))}));
