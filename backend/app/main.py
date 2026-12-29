@@ -52,6 +52,9 @@ def _db():
         conn.execute("CREATE TABLE IF NOT EXISTS canva_pending (state TEXT PRIMARY KEY, sid TEXT NOT NULL, verifier TEXT NOT NULL, expires INTEGER NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS canva_tokens (sid TEXT PRIMARY KEY, token BLOB NOT NULL, updated INTEGER NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS canva_exchange (code_hash TEXT PRIMARY KEY, sid TEXT NOT NULL, expires INTEGER NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS ai_google_pending (state TEXT PRIMARY KEY, sid TEXT NOT NULL, expires INTEGER NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS ai_google_tokens (sid TEXT PRIMARY KEY, token BLOB NOT NULL, updated INTEGER NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS ai_google_exchange (code_hash TEXT PRIMARY KEY, sid TEXT NOT NULL, expires INTEGER NOT NULL)")
         yield conn
         conn.commit()
     except Exception:
@@ -106,6 +109,8 @@ def _token_for(sid: str) -> dict | None:
 
 class CanvaExchangeRequest(BaseModel):
     code: str = Field(min_length=30, max_length=160)
+class GoogleAIExchangeRequest(BaseModel):
+    code: str = Field(min_length=30, max_length=180)
 class CanvaAdminLogin(BaseModel):
     key: str = Field(min_length=1, max_length=512)
 
@@ -216,6 +221,134 @@ async def _access_token(sid: str) -> str:
         with _db() as conn:
             conn.execute("INSERT OR REPLACE INTO canva_tokens(sid,token,updated) VALUES(?,?,?)", (sid, encrypted, int(time.time())))
     return data["access_token"]
+
+
+# Google Cloud OAuth grants Vertex AI API access, not ordinary Google sign-in.
+def _google_ai_config():
+    return {key: os.getenv(key, "").strip() for key in ("GOOGLE_AI_CLIENT_ID", "GOOGLE_AI_CLIENT_SECRET", "GOOGLE_AI_REDIRECT_URI", "FORMA_AI_TOKEN_ENCRYPTION_KEY")}
+
+def _google_ai_fernet():
+    try:
+        key = _google_ai_config()["FORMA_AI_TOKEN_ENCRYPTION_KEY"]
+        if not key:
+            raise ValueError("missing key")
+        return Fernet(key.encode())
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Google AI token encryption is not configured.") from exc
+
+def _google_ai_sid(request: Request) -> str:
+    authorization = request.headers.get("authorization", "")
+    token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    payload = _unsign(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Google Cloud AI session expired. Connect again.")
+    try:
+        data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        if int(data.get("expires_at", 0)) < int(time.time()) or not data.get("sid"):
+            raise ValueError()
+        return str(data["sid"])
+    except (ValueError, TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=401, detail="Google Cloud AI session expired. Connect again.")
+
+def _google_ai_token_for(sid: str) -> dict | None:
+    with _db() as conn:
+        row = conn.execute("SELECT token FROM ai_google_tokens WHERE sid=?", (sid,)).fetchone()
+    if not row:
+        return None
+    try:
+        return json.loads(_google_ai_fernet().decrypt(row["token"]).decode())
+    except (InvalidToken, ValueError):
+        raise HTTPException(status_code=503, detail="Stored Google AI credentials could not be decrypted.")
+
+def _issue_google_ai_session(sid: str) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps({"sid": sid, "expires_at": int(time.time()) + 3600}, separators=(",", ":")).encode()).decode().rstrip("=")
+    return _sign(payload)
+
+@app.get("/api/v1/ai/google/authorize")
+def google_ai_authorize(request: Request, response: Response):
+    cfg = _google_ai_config()
+    if not all(cfg.values()):
+        raise HTTPException(status_code=503, detail="Google Cloud OAuth is not configured. Add GOOGLE_AI_CLIENT_ID, GOOGLE_AI_CLIENT_SECRET, GOOGLE_AI_REDIRECT_URI and FORMA_AI_TOKEN_ENCRYPTION_KEY in Render.")
+    if not _config()["CANVA_SESSION_SECRET"]:
+        raise HTTPException(status_code=503, detail="Session signing secret is not configured.")
+    sid = _session(request, response)
+    state = secrets.token_urlsafe(32)
+    with _db() as conn:
+        conn.execute("DELETE FROM ai_google_pending WHERE expires < ?", (int(time.time()),))
+        conn.execute("INSERT INTO ai_google_pending(state,sid,expires) VALUES(?,?,?)", (state, sid, int(time.time()) + 600))
+    params = {"client_id": cfg["GOOGLE_AI_CLIENT_ID"], "redirect_uri": cfg["GOOGLE_AI_REDIRECT_URI"], "response_type": "code", "scope": "https://www.googleapis.com/auth/cloud-platform", "access_type": "offline", "prompt": "consent", "state": state}
+    redirect = RedirectResponse("https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params), status_code=302)
+    redirect.set_cookie("forma_canva_sid", _sign(sid), httponly=True, secure=True, samesite="none", max_age=60*60*24*30, path="/")
+    return redirect
+
+@app.get("/api/v1/ai/google/callback")
+async def google_ai_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
+    front = os.getenv("FORMA_FRONTEND_URL", "https://rayyan-anwar.github.io/Resume-maker/")
+    if error:
+        return RedirectResponse(front + "?ai_google=error")
+    sid = _unsign(request.cookies.get("forma_canva_sid"))
+    if not code or not state or not sid:
+        raise HTTPException(status_code=400, detail="Google authorization response is incomplete. Restart the connection.")
+    with _db() as conn:
+        row = conn.execute("SELECT sid FROM ai_google_pending WHERE state=? AND expires>=?", (state, int(time.time()))).fetchone()
+        conn.execute("DELETE FROM ai_google_pending WHERE state=?", (state,))
+    if not row or not hmac.compare_digest(row["sid"], sid):
+        raise HTTPException(status_code=400, detail="Google authorization state could not be verified.")
+    cfg = _google_ai_config()
+    async with httpx.AsyncClient(timeout=25) as client:
+        result = await client.post("https://oauth2.googleapis.com/token", data={"code": code, "client_id": cfg["GOOGLE_AI_CLIENT_ID"], "client_secret": cfg["GOOGLE_AI_CLIENT_SECRET"], "redirect_uri": cfg["GOOGLE_AI_REDIRECT_URI"], "grant_type": "authorization_code"})
+    if result.is_error:
+        raise HTTPException(status_code=502, detail="Google token exchange failed. Check OAuth redirect URI and credentials.")
+    token = result.json()
+    token["expires_at"] = time.time() + int(token.get("expires_in", 3600))
+    encrypted = _google_ai_fernet().encrypt(json.dumps(token).encode())
+    with _db() as conn:
+        conn.execute("INSERT OR REPLACE INTO ai_google_tokens(sid,token,updated) VALUES(?,?,?)", (sid, encrypted, int(time.time())))
+        conn.execute("DELETE FROM ai_google_exchange WHERE expires < ?", (int(time.time()),))
+        exchange_code = secrets.token_urlsafe(36)
+        conn.execute("INSERT INTO ai_google_exchange(code_hash,sid,expires) VALUES(?,?,?)", (hashlib.sha256(exchange_code.encode()).hexdigest(), sid, int(time.time()) + 90))
+    return RedirectResponse(front + "?ai_google_code=" + exchange_code, status_code=302)
+
+@app.post("/api/v1/ai/google/exchange")
+def google_ai_exchange(body: GoogleAIExchangeRequest, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    digest = hashlib.sha256(body.code.encode()).hexdigest()
+    with _db() as conn:
+        row = conn.execute("SELECT sid FROM ai_google_exchange WHERE code_hash=? AND expires>=?", (digest, int(time.time()))).fetchone()
+        conn.execute("DELETE FROM ai_google_exchange WHERE code_hash=?", (digest,))
+    if not row:
+        raise HTTPException(status_code=400, detail="Google connection code is invalid or expired.")
+    return {"session_token": _issue_google_ai_session(row["sid"]), "expires_in": 3600}
+
+@app.get("/api/v1/ai/google/token")
+async def google_ai_access_token(request: Request):
+    sid = _google_ai_sid(request)
+    data = _google_ai_token_for(sid)
+    if not data:
+        raise HTTPException(status_code=401, detail="Connect Google Cloud first.")
+    if data.get("expires_at", 0) < time.time() + 60:
+        refresh = data.get("refresh_token")
+        if not refresh:
+            raise HTTPException(status_code=401, detail="Google Cloud session expired. Reconnect.")
+        cfg = _google_ai_config()
+        async with httpx.AsyncClient(timeout=20) as client:
+            result = await client.post("https://oauth2.googleapis.com/token", data={"client_id": cfg["GOOGLE_AI_CLIENT_ID"], "client_secret": cfg["GOOGLE_AI_CLIENT_SECRET"], "refresh_token": refresh, "grant_type": "refresh_token"})
+        if result.is_error:
+            raise HTTPException(status_code=401, detail="Google Cloud authorization expired. Reconnect.")
+        fresh = result.json()
+        data.update(fresh)
+        data["expires_at"] = time.time() + int(fresh.get("expires_in", 3600))
+        encrypted = _google_ai_fernet().encrypt(json.dumps(data).encode())
+        with _db() as conn:
+            conn.execute("INSERT OR REPLACE INTO ai_google_tokens(sid,token,updated) VALUES(?,?,?)", (sid, encrypted, int(time.time())))
+    return {"access_token": data["access_token"], "expires_in": max(0, int(data["expires_at"] - time.time()))}
+
+@app.post("/api/v1/ai/google/disconnect")
+def google_ai_disconnect(request: Request):
+    sid = _google_ai_sid(request)
+    with _db() as conn:
+        conn.execute("DELETE FROM ai_google_tokens WHERE sid=?", (sid,))
+    return {"connected": False}
 
 @app.get("/api/v1/canva/status")
 def canva_status(request: Request, response: Response):
