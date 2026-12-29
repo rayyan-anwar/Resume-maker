@@ -283,7 +283,7 @@ def google_ai_authorize(request: Request, response: Response):
 
 @app.get("/api/v1/ai/google/callback")
 async def google_ai_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
-    front = os.getenv("FORMA_FRONTEND_URL", "https://rayyan-anwar.github.io/Resume-maker/")
+    front = os.getenv("GOOGLE_AI_FRONTEND_URL", "https://rayyan-anwar.github.io/Resume-maker/")
     if error:
         return RedirectResponse(front + "?ai_google=error")
     sid = _unsign(request.cookies.get("forma_canva_sid"))
@@ -321,7 +321,9 @@ def google_ai_exchange(body: GoogleAIExchangeRequest, response: Response):
     return {"session_token": _issue_google_ai_session(row["sid"]), "expires_in": 3600}
 
 @app.get("/api/v1/ai/google/token")
-async def google_ai_access_token(request: Request):
+async def google_ai_access_token(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     sid = _google_ai_sid(request)
     data = _google_ai_token_for(sid)
     if not data:
