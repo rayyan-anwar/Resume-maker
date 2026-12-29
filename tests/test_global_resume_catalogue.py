@@ -52,5 +52,6 @@ def test_custom_media_provider_request_and_response_adapters_are_configurable():
     markup = (root / "index.html").read_text(encoding="utf-8")
     assert 'id="modelRequestTemplate"' in markup
     assert 'id="modelResponsePath"' in markup
-    assert 'applyPlaceholders(body)' in source
-    assert "responsePath.replace(" in source
+    assert 'body=apply(body)' in source
+    assert 'const apply=value=>' in source
+    assert "path.replace(" in source
