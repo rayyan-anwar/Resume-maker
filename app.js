@@ -107,7 +107,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   const name=byId("modelName").value.trim(),model=byId("modelId").value.trim(),type=byId("modelType").value,endpoint=byId("modelEndpoint").value.trim(),key=byId("modelKey").value.trim(),provider=byId("modelProvider").value,auth=byId("modelAuthMethod").value;
   if(!name||!model||!endpoint){status.textContent="Enter a model name, model ID and endpoint.";return}
   if(auth==="api_key"&&!key){status.textContent="Enter the provider API key.";return}
-  try{const u=new URL(endpoint.replace("{model}",encodeURIComponent(model)));if(!["https:","http:"].includes(u.protocol))throw Error()}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
+  try{const u=new URL(endpoint.replace("{model}",encodeURIComponent(model)));if(u.protocol!=="https:"&&u.hostname!=="localhost")throw Error()}catch(e){status.textContent="Enter a valid HTTP(S) endpoint URL.";return}
   connectedByType[type]={name,model,type,endpoint:endpoint.replace("{model}",encodeURIComponent(model)),key,provider,auth};
   status.textContent=(type==="image"?"Image":"Video")+" model added for this tab: "+name;
   list.textContent=["image","video"].map(kind=>connectedByType[kind]?(kind.toUpperCase()+" · "+connectedByType[kind].name+" · "+connectedByType[kind].model):kind.toUpperCase()+" · Not connected").join("  |  ");
@@ -120,7 +120,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
   try{
    const headers={"Content-Type":"application/json"};
    if(model.auth==="google_oauth")headers.Authorization="Bearer "+await window.FORMA_AI_AUTH.accessToken();
-   else if(model.provider==="gemini")headers["x-goog-api-key"]=model.key;
+   else if(model.provider==="gemini")headers.Authorization="Bearer "+model.key;
    else headers.Authorization="Bearer "+model.key;
    const requestTemplate=byId("modelRequestTemplate").value.trim();let body;
    if(requestTemplate){try{body=JSON.parse(requestTemplate);const apply=value=>{if(Array.isArray(value))return value.map(apply);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,apply(v)]));if(value==="{{model}}")return model.model;if(value==="{{prompt}}")return prompt;if(typeof value==="string")return value.replaceAll("{{model}}",model.model).replaceAll("{{prompt}}",prompt);return value};body=apply(body)}catch(e){throw Error("Request JSON must be valid JSON. Use {{model}} and {{prompt}} placeholders.")}}
