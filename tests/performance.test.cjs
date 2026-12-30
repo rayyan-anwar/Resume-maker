@@ -1,0 +1,18 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const app=fs.readFileSync("app.js","utf8");
+const html=fs.readFileSync("index.html","utf8");
+assert.match(app,/const debounce=\(callback,delay=180\)/,"shared debounce helper must be present");
+assert.match(app,/renderDebounced=debounce\(render,80\)/,"live resume rendering must be debounced");
+assert.match(app,/syncGalleryPreviewDebounced=debounce\(syncGalleryPreview,180\)/,"gallery cloning must be debounced");
+assert.match(app,/updateDebounced=debounce\(update,220\)/,"target recommendation recomputation must be debounced");
+assert.match(app,/RESUME_PAGE_SIZE=20/,"resume library must use bounded cursor pages");
+assert.match(app,/query\.startAfter\(pageCursor\)/,"resume pages must use Firestore cursor pagination");
+assert.match(app,/query\.limit\(RESUME_PAGE_SIZE\+1\)\.get\(\)/,"resume page query must fetch one extra record to detect more pages");
+assert.match(app,/loadMoreCloudResumes/,"resume library must expose load-more pagination");
+assert.match(app,/page\.forEach\(doc=>addResumeOption/,"page results must be read from one collection snapshot");
+assert.match(html,/loading="lazy" decoding="async" fetchpriority="low"/,"the existing WebP preview must load lazily");
+assert.match(app,/optimizeImageUrl\(url\)/,"generated images must attempt WebP conversion");
+assert.match(app,/media\.loading="lazy"/,"generated images must use lazy loading");
+assert.match(app,/set_json\(cache_key, result, ttl=600\)/,"analysis results must use bounded Redis cache entries");
+console.log("Debounce, WebP conversion, lazy loading, pagination and cache wiring checks passed.");
