@@ -1,4 +1,4 @@
-const el=id=>document.getElementById(id);const map={name:"vname",role:"vrole",email:"vemail",contact:"vcontact",summary:"vsummary",experience:"vexperience",education:"veducation",skills:"vskills",projects:"vprojects"};function render(){Object.keys(map).forEach(k=>{const target=el(map[k]);if(!target.isContentEditable){const raw=el(k).value||"",lines=raw.split(/\r?\n/);target.replaceChildren();let list=null;lines.forEach((line,index)=>{const bullet=line.match(/^\s*[•*-]\s+(.*)$/),number=line.match(/^\s*\d+[.)]\s+(.*)$/);if(bullet||number){const type=number?"ol":"ul";if(!list||list.tagName.toLowerCase()!==type){list=document.createElement(type);target.append(list)}const li=document.createElement("li");li.textContent=(bullet||number)[1];list.append(li)}else{list=null;if(line.trim()){const span=document.createElement("span");span.textContent=line;target.append(span)}if(index<lines.length-1)target.append(document.createElement("br"))}})}})}Object.keys(map).forEach(k=>el(k).addEventListener("input",render));render();el("template").onchange=()=>{const s=el("template"),o=s.options[s.selectedIndex],family=o?.dataset.family,industry=o?.dataset.industry,design=o?.dataset.design||({"modern":"modern","compact":"compact","ats clean":"ats","us resume":"ats","uk cv":"editorial","canada resume":"modern","eu cv":"timeline","australia cv":"executive","gcc cv":"banner","singapore cv":"modern","japan rirekisho":"rirekisho","academic cv":"academic","government cv":"federal","technology cv":"technical","finance cv":"finance","consulting cv":"executive","creative portfolio":"creative","healthcare cv":"clinical","forma editorial":"journal","forma column":"split","forma signal":"bold","forma executive":"executive"}[o?.textContent?.trim()?.toLowerCase()]||"classic"),paper=o?.dataset.paper;el("preview").className="paper "+(family?"country-"+family:s.value.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""))+(industry?" country-industry-"+industry:"")+" design-"+design;let pageStyle=document.getElementById("dynamicResumePageSize");if(!pageStyle){pageStyle=document.createElement("style");pageStyle.id="dynamicResumePageSize";document.head.append(pageStyle)}pageStyle.textContent=paper?"@page{size:"+paper+";margin:14mm}":""};el("pdf").onclick=async()=>{
+const el=id=>document.getElementById(id);const debounce=(callback,delay=180)=>{let timer;return(...args)=>{clearTimeout(timer);timer=setTimeout(()=>callback(...args),delay)}};const map={name:"vname",role:"vrole",email:"vemail",contact:"vcontact",summary:"vsummary",experience:"vexperience",education:"veducation",skills:"vskills",projects:"vprojects"};function render(){Object.keys(map).forEach(k=>{const target=el(map[k]);if(!target.isContentEditable){const raw=el(k).value||"",lines=raw.split(/\r?\n/);target.replaceChildren();let list=null;lines.forEach((line,index)=>{const bullet=line.match(/^\s*[•*-]\s+(.*)$/),number=line.match(/^\s*\d+[.)]\s+(.*)$/);if(bullet||number){const type=number?"ol":"ul";if(!list||list.tagName.toLowerCase()!==type){list=document.createElement(type);target.append(list)}const li=document.createElement("li");li.textContent=(bullet||number)[1];list.append(li)}else{list=null;if(line.trim()){const span=document.createElement("span");span.textContent=line;target.append(span)}if(index<lines.length-1)target.append(document.createElement("br"))}})}})}const renderDebounced=debounce(render,80);Object.keys(map).forEach(k=>el(k).addEventListener("input",renderDebounced));render();el("template").onchange=()=>{const s=el("template"),o=s.options[s.selectedIndex],family=o?.dataset.family,industry=o?.dataset.industry,design=o?.dataset.design||({"modern":"modern","compact":"compact","ats clean":"ats","us resume":"ats","uk cv":"editorial","canada resume":"modern","eu cv":"timeline","australia cv":"executive","gcc cv":"banner","singapore cv":"modern","japan rirekisho":"rirekisho","academic cv":"academic","government cv":"federal","technology cv":"technical","finance cv":"finance","consulting cv":"executive","creative portfolio":"creative","healthcare cv":"clinical","forma editorial":"journal","forma column":"split","forma signal":"bold","forma executive":"executive"}[o?.textContent?.trim()?.toLowerCase()]||"classic"),paper=o?.dataset.paper;el("preview").className="paper "+(family?"country-"+family:s.value.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""))+(industry?" country-industry-"+industry:"")+" design-"+design;let pageStyle=document.getElementById("dynamicResumePageSize");if(!pageStyle){pageStyle=document.createElement("style");pageStyle.id="dynamicResumePageSize";document.head.append(pageStyle)}pageStyle.textContent=paper?"@page{size:"+paper+";margin:14mm}":""};el("pdf").onclick=async()=>{
  const source=el("preview"),button=el("pdf"),paper=el("template")?.selectedOptions?.[0]?.dataset.paper||"A4";
  if(!source)return;
  if(typeof window.html2pdf!=="function"){window.print();return}
@@ -39,8 +39,8 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
  applyTheme(saved);
  try{window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{let mode="light";try{mode=localStorage.getItem("resume-studio-theme")||"light"}catch(e){}if(mode==="system")applyTheme("system")})}catch(e){}
  const choices=[...document.querySelectorAll("[data-template-choice]")];
- function syncGalleryPreview(){const source=el("preview"),host=el("galleryPreviewCanvas"),label=el("galleryPreviewName");if(!source||!host)return;const clone=source.cloneNode(true);clone.removeAttribute("id");clone.classList.add("gallery-preview-paper");clone.querySelectorAll("[contenteditable]").forEach(node=>{node.removeAttribute("contenteditable");node.classList.remove("direct-editable")});host.replaceChildren(clone);if(label)label.textContent=el("template")?.selectedOptions?.[0]?.textContent||"Selected template"}function chooseTemplate(name){const select=el("template");if(select){select.value=name;select.dispatchEvent(new Event("change",{bubbles:true}))}choices.forEach(b=>{if(b.classList.contains("template-tile"))b.classList.toggle("selected",b.dataset.templateChoice===name)});syncGalleryPreview()}
- choices.forEach(b=>b.addEventListener("click",()=>chooseTemplate(b.dataset.templateChoice)));document.querySelectorAll("#form input,#form textarea").forEach(input=>input.addEventListener("input",syncGalleryPreview));el("template")?.addEventListener("change",syncGalleryPreview);syncGalleryPreview();
+ function syncGalleryPreview(){const source=el("preview"),host=el("galleryPreviewCanvas"),label=el("galleryPreviewName");if(!source||!host)return;const clone=source.cloneNode(true);clone.removeAttribute("id");clone.classList.add("gallery-preview-paper");clone.querySelectorAll("[contenteditable]").forEach(node=>{node.removeAttribute("contenteditable");node.classList.remove("direct-editable")});host.replaceChildren(clone);if(label)label.textContent=el("template")?.selectedOptions?.[0]?.textContent||"Selected template"}const syncGalleryPreviewDebounced=debounce(syncGalleryPreview,180);function chooseTemplate(name){const select=el("template");if(select){select.value=name;select.dispatchEvent(new Event("change",{bubbles:true}))}choices.forEach(b=>{if(b.classList.contains("template-tile"))b.classList.toggle("selected",b.dataset.templateChoice===name)});syncGalleryPreview()}
+ choices.forEach(b=>b.addEventListener("click",()=>chooseTemplate(b.dataset.templateChoice)));document.querySelectorAll("#form input,#form textarea").forEach(input=>input.addEventListener("input",syncGalleryPreviewDebounced));el("template")?.addEventListener("change",syncGalleryPreviewDebounced);syncGalleryPreview();
  const track=el("templateCarousel");
  el("prevTemplate")?.addEventListener("click",()=>track?.scrollBy({left:-340,behavior:"smooth"}));
  el("nextTemplate")?.addEventListener("click",()=>track?.scrollBy({left:340,behavior:"smooth"}));
@@ -97,7 +97,8 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
 (function(){
  const byId=id=>document.getElementById(id),connect=byId("connectModel"),generate=byId("generateMedia");
  if(!connect||!generate)return;
- let connectedByType={image:null,video:null};
+ let connectedByType={image:null,video:null},generatedWebpUrl=null;
+ async function optimizeImageUrl(url){try{const response=await fetch(url,{mode:"cors"});if(!response.ok)return url;const source=await response.blob();if(source.type==="image/webp")return URL.createObjectURL(source);if(!source.type.startsWith("image/"))return url;const bitmap=await createImageBitmap(source),canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext("2d").drawImage(bitmap,0,0);bitmap.close();const converted=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.84));if(!converted)return url;return URL.createObjectURL(converted)}catch(error){return url}}
  const status=byId("modelConnectionStatus"),genStatus=byId("generationStatus"),list=byId("modelList"),output=byId("generatedMedia");
  const presets={openai:"https://api.openai.com/v1/images/generations",gemini:"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",custom:""};
  function updateEndpoint(){const p=byId("modelProvider").value,t=byId("modelType").value;byId("modelEndpoint").value=p==="openai"?(t==="image"?presets.openai:""):p==="gemini"?presets.gemini:presets.custom}
@@ -133,7 +134,7 @@ if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.se
    const inline=data.candidates?.[0]?.content?.parts?.find(part=>part.inlineData)?.inlineData;
    const b64=data.data?.[0]?.b64_json;let url=typeof candidate==="string"?candidate:"";if(inline?.data&&model.type==="image")url="data:"+(inline.mimeType||"image/png")+";base64,"+inline.data;else if(b64&&model.type==="image")url="data:image/png;base64,"+b64;
    if(!url)throw Error("Request succeeded but no media URL was found. Set the response URL path for this provider.");
-   const media=document.createElement(model.type==="video"?"video":"img");media.controls=model.type==="video";media.src=url;media.alt=model.type==="image"?"Generated image":"Generated video";if(model.type==="video")media.playsInline=true;output.append(media);genStatus.textContent="Generation response received.";
+   const media=document.createElement(model.type==="video"?"video":"img");media.controls=model.type==="video";media.alt=model.type==="image"?"Generated image":"Generated video";if(model.type==="video"){media.playsInline=true;media.preload="metadata";media.src=url}else{media.loading="lazy";media.decoding="async";media.fetchPriority="low";const optimized=await optimizeImageUrl(url);if(generatedWebpUrl)URL.revokeObjectURL(generatedWebpUrl);generatedWebpUrl=optimized.startsWith("blob:")?optimized:null;media.src=optimized}output.replaceChildren(media);genStatus.textContent=model.type==="image"&&generatedWebpUrl?"Generated image converted to WebP.":"Generation response received.";
   }catch(error){genStatus.textContent=error.message+" Check provider access, endpoint, model and request format."}
   finally{generate.disabled=false}
  });
@@ -247,7 +248,7 @@ function update(){
  select.value=value;select.dispatchEvent(new Event("change",{bubbles:true}));
 }
  [region,sector].forEach(x=>x.addEventListener("change",update));
- [company,role].forEach(x=>x.addEventListener("input",update));
+ const updateDebounced=debounce(update,220);[company,role].forEach(x=>x.addEventListener("input",updateDebounced));
  apply.addEventListener("click",()=>{
   const family=apply.dataset.family||"international";
   const value=apply.dataset.countryValue;
@@ -416,11 +417,13 @@ function update(){
  picker.style.cssText="max-width:220px;min-width:150px";
  const newButton=document.createElement("button");newButton.type="button";newButton.id="newCloudResume";newButton.className="secondary";newButton.textContent="New resume";
  const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.id="deleteCloudResume";deleteButton.className="secondary";deleteButton.textContent="Delete resume";
- library.append(picker,newButton,deleteButton);saveButton.insertAdjacentElement("afterend",library);
+ const loadMoreButton=document.createElement("button");loadMoreButton.type="button";loadMoreButton.id="loadMoreCloudResumes";loadMoreButton.className="secondary";loadMoreButton.textContent="Load more resumes";loadMoreButton.hidden=true;
+ library.append(picker,newButton,deleteButton,loadMoreButton);saveButton.insertAdjacentElement("afterend",library);
  const status=document.createElement("p");status.id="cloudSaveStatus";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  status.style.cssText="font-size:12px;min-height:18px;margin:6px 0;color:var(--muted)";
  library.insertAdjacentElement("afterend",status);
- let user=null,loading=false,timer=null,saving=false,dirty=false,revision=0,activeResumeId="default",resumeDocs=[];
+ let user=null,loading=false,timer=null,saving=false,dirty=false,revision=0,activeResumeId="default",resumeDocs=[],pageCursor=null,hasMoreResumes=false,loadingPage=false;
+ const RESUME_PAGE_SIZE=20;
  const collectionRef=uid=>db.collection("users").doc(uid).collection("resumes");
  const docRef=(uid,id=activeResumeId)=>collectionRef(uid).doc(id);
  function setStatus(message){status.textContent=message}
@@ -463,20 +466,40 @@ function update(){
   finally{loading=false}
  }
  saveButton.addEventListener("click",()=>{dirty=true;revision++;save()});
+ function addResumeOption(item){
+  const existing=resumeDocs.find(entry=>entry.id===item.id);
+  if(existing){existing.title=item.title;const option=[...picker.options].find(entry=>entry.value===item.id);if(option)option.textContent=item.title;return}
+  resumeDocs.push(item);
+  const option=document.createElement("option");option.value=item.id;option.textContent=item.title;picker.append(option);
+ }
+ async function loadMoreResumes(){
+  if(!user||loadingPage||(!hasMoreResumes&&pageCursor===null&&resumeDocs.length>0))return;
+  loadingPage=true;loadMoreButton.disabled=true;
+  try{
+   let query=collectionRef(user.uid).orderBy("updatedAt","desc");
+   if(pageCursor)query=query.startAfter(pageCursor);
+   const snapshot=await query.limit(RESUME_PAGE_SIZE+1).get();
+   if(!user)return;
+   const page=snapshot.docs.slice(0,RESUME_PAGE_SIZE);
+   hasMoreResumes=snapshot.docs.length>RESUME_PAGE_SIZE;
+   if(page.length)pageCursor=page[page.length-1];
+   page.forEach(doc=>addResumeOption({id:doc.id,title:(doc.data().title||"My resume").slice(0,80)}));
+   if(!resumeDocs.some(item=>item.id==="default"))addResumeOption({id:"default",title:"My resume"});
+   if(!resumeDocs.some(item=>item.id===activeResumeId))activeResumeId=resumeDocs[0]?.id||"default";
+   picker.value=activeResumeId;
+   deleteButton.disabled=resumeDocs.length<=1;
+   loadMoreButton.hidden=!hasMoreResumes;
+   loadMoreButton.textContent="Load more resumes ("+resumeDocs.length+" loaded)";
+  }catch(error){setStatus("Could not list saved resumes: "+(error.message||"Check Firestore rules."))}
+  finally{loadingPage=false;loadMoreButton.disabled=!hasMoreResumes}
+ }
  async function refreshLibrary(preferredId=activeResumeId){
   if(!user)return;
-  try{
-   const snapshot=await collectionRef(user.uid).orderBy("updatedAt","desc").limit(30).get();
-   if(!user)return;
-   resumeDocs=snapshot.docs.map(doc=>({id:doc.id,title:(doc.data().title||"My resume").slice(0,80)}));
-   if(!resumeDocs.some(item=>item.id==="default"))resumeDocs.push({id:"default",title:"My resume"});
-   if(!resumeDocs.length)resumeDocs=[{id:"default",title:"My resume"}];
-   picker.replaceChildren();
-   resumeDocs.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.title;picker.append(option)});
-   activeResumeId=resumeDocs.some(item=>item.id===preferredId)?preferredId:resumeDocs[0].id;
-   picker.value=activeResumeId;deleteButton.disabled=resumeDocs.length<=1;
-  }catch(error){setStatus("Could not list saved resumes: "+(error.message||"Check Firestore rules."))}
+  pageCursor=null;hasMoreResumes=true;resumeDocs=[];picker.replaceChildren();activeResumeId=preferredId;
+  loadMoreButton.hidden=false;
+  await loadMoreResumes();
  }
+ loadMoreButton.addEventListener("click",loadMoreResumes);
  picker.addEventListener("change",async()=>{
   if(!user||picker.value===activeResumeId)return;
   const nextId=picker.value;
@@ -506,7 +529,7 @@ function update(){
  preview.addEventListener("input",schedule);
  firebase.auth().onAuthStateChanged(async next=>{
   clearTimeout(timer);revision++;if(user?.uid!==next?.uid)activeResumeId="default";user=next;dirty=false;
-  if(!user){saveButton.disabled=true;picker.disabled=true;newButton.disabled=true;deleteButton.disabled=true;setStatus("Sign in to sync resumes across devices.");return}
+  if(!user){saveButton.disabled=true;picker.disabled=true;newButton.disabled=true;deleteButton.disabled=true;loadMoreButton.hidden=true;resumeDocs=[];pageCursor=null;hasMoreResumes=false;setStatus("Sign in to sync resumes across devices.");return}
   saveButton.disabled=false;picker.disabled=false;newButton.disabled=false;setStatus("Loading your saved resumes…");await refreshLibrary(activeResumeId);await restore();
  });
 })();
