@@ -34,10 +34,10 @@ def _redis_client() -> Redis | None:
 
 
 def get_json(key: str) -> Any | None:
-    client = _redis_client()
-    if client is None:
-        return None
     try:
+        client = _redis_client()
+        if client is None:
+            return None
         value = client.get(key)
         return json.loads(value) if value else None
     except Exception:
@@ -45,10 +45,10 @@ def get_json(key: str) -> Any | None:
 
 
 def set_json(key: str, value: Any, ttl: int = 600) -> None:
-    client = _redis_client()
-    if client is None:
-        return
     try:
+        client = _redis_client()
+        if client is None:
+            return
         client.setex(key, max(1, int(ttl)), json.dumps(value, separators=(",", ":")))
     except Exception:
         return
