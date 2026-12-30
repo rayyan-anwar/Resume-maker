@@ -5,3 +5,4 @@ scikit-learn>=1.4,<2
 pytest>=8,<9
 httpx>=0.27,<1
 cryptography>=42,<47
+redis>=5,<7
