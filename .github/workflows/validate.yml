@@ -35,3 +35,5 @@ jobs:
         run: node tests/ai_connections.test.cjs
       - name: Check AI provider and OAuth regression cases
         run: node tests/ai_connectors.test.cjs
+      - name: Check performance optimizations
+        run: node tests/performance.test.cjs
