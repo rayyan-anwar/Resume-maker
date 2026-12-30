@@ -36,7 +36,15 @@ def health():
 @app.post("/api/v1/analyze")
 def run_analysis(req: AnalysisRequest):
     try:
-        return analyze(req.resume, req.job_description)
+        digest = hashlib.sha256((req.resume.strip() + "\0" + req.job_description.strip()).encode("utf-8")).hexdigest()
+        cache_key = "forma:analysis:v1:" + digest
+        from backend.app.cache import get_json, set_json
+        cached = get_json(cache_key)
+        if cached is not None:
+            return cached
+        result = analyze(req.resume, req.job_description)
+        set_json(cache_key, result, ttl=600)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
