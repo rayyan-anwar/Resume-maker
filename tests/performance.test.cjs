@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const app=fs.readFileSync("app.js","utf8");
 const html=fs.readFileSync("index.html","utf8");
+const backend=fs.readFileSync("backend/app/main.py","utf8");
 assert.match(app,/const debounce=\(callback,delay=180\)/,"shared debounce helper must be present");
 assert.match(app,/renderDebounced=debounce\(render,80\)/,"live resume rendering must be debounced");
 assert.match(app,/syncGalleryPreviewDebounced=debounce\(syncGalleryPreview,180\)/,"gallery cloning must be debounced");
@@ -14,5 +15,5 @@ assert.match(app,/page\.forEach\(doc=>addResumeOption/,"page results must be rea
 assert.match(html,/loading="lazy" decoding="async" fetchpriority="low"/,"the existing WebP preview must load lazily");
 assert.match(app,/optimizeImageUrl\(url\)/,"generated images must attempt WebP conversion");
 assert.match(app,/media\.loading="lazy"/,"generated images must use lazy loading");
-assert.match(app,/set_json\(cache_key, result, ttl=600\)/,"analysis results must use bounded Redis cache entries");
+assert.match(backend,/set_json\(cache_key, result, ttl=600\)/,"analysis results must use bounded Redis cache entries");
 console.log("Debounce, WebP conversion, lazy loading, pagination and cache wiring checks passed.");
